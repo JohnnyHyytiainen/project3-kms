@@ -26,7 +26,7 @@ TOO_SLOW = "Answer took too long. Try again."
 UNREACHABLE = "API can't be reached right now."
 
 
-# ===== 1: Attrappen spelar API:t och sparar varje request den får =====
+# ===== 1: Attrappen spelar APIt och sparar varje request den får =====
 class FakeApi:
     """Answers with the given status and body, or raises the given error. Checks nothing."""
 
@@ -67,7 +67,9 @@ def test_build_client_sends_the_key_in_x_api_key(api_key):
 @pytest.mark.parametrize("timeout", [3.5, 42.0])
 def test_build_client_sets_the_timeout(timeout):
     client = make_client(FakeApi(), timeout=timeout)
-    assert client.timeout == httpx.Timeout(timeout)
+    # timeout gäller väntan på svaret, anslutningen har sin egen fasta gräns
+    assert client.timeout.read == timeout
+    assert client.timeout.connect == 5.0
 
 
 @pytest.mark.parametrize(

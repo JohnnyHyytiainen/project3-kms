@@ -13,6 +13,9 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
+# Gränsen för att ansluta till API:t, samma som openai-bibliotekets standard
+CONNECT_TIMEOUT = 5.0
+
 
 class ApiError(Exception):
     """
@@ -30,11 +33,13 @@ def build_client(
     """
     One client per page session. All requests carries the key in X-API-Key.
     If page is running, transport is None. Tests passes a fake API.
+    timeout is the wait for the answer. Connecting has its own limit, CONNECT_TIMEOUT.
     """
     return httpx.Client(
         base_url=base_url,
         headers={"X-API-Key": api_key},
-        timeout=timeout,
+        # Två gränser: timeout för svaret, CONNECT_TIMEOUT för anslutningen
+        timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT),
         transport=transport,
     )
 
