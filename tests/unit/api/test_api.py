@@ -26,7 +26,10 @@
 # B4: Tom och saknad fråga ger 422, och felet pekar på question i bodyn.
 # C4: k ett steg UTANFÖR gränserna, 0 och 21, ger 422 och felet pekar på k i bodyn.
 # D4: k precis INNANFÖR gränserna, 1 och 20, ska ge 200 och k når ChromaDB som n_results, om inte ska testet skrika rött.
-
+#
+# Del 5: API key + status code 401.
+# A5: saknar, fel och inget ASCII format, nyckeln ger 401 på /search+ask endpoint, request når aldrig ens fram till ChromaDB
+# B5: /health-endpoint är öppen och ska svara utan behov av nyckel.
 
 from types import SimpleNamespace
 
@@ -35,10 +38,14 @@ from chromadb.errors import NotFoundError
 from fastapi.testclient import TestClient
 
 from kms.api.main import app, get_chroma_collection, get_embedding_client, get_session
+from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME, EMBEDDING_DIM, EMBEDDING_MODEL
 from search_fakes import FakeClient, FakeCollection, FakeSession, make_chunk
 from kms.generation.agent import answer_agent
 from pydantic_ai.models.test import TestModel
+
+# Nyckel ur conftest.py via Settings.
+AUTH_HEADERS = {"X-API-Key": settings.KMS_API_KEY}
 
 
 # ====== Fixtures: Attrapper(mocks/stubs) som svarar, och klienten som använder dem med utbytta beroenden ======
@@ -59,7 +66,7 @@ def client():
     app.dependency_overrides[get_session] = unused_dependency
     app.dependency_overrides[get_embedding_client] = unused_dependency
     app.dependency_overrides[get_chroma_collection] = unused_dependency
-    yield TestClient(app)
+    yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
 
@@ -87,7 +94,7 @@ def answering_client(fakes):
     app.dependency_overrides[get_session] = lambda: fakes.session
     app.dependency_overrides[get_embedding_client] = lambda: fakes.openai_client
     app.dependency_overrides[get_chroma_collection] = lambda: fakes.collection
-    yield TestClient(app)
+    yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
 
@@ -280,3 +287,47 @@ def test_ask_k_at_bounds_returns_200_and_reaches_chroma(answering_client, fakes,
 
     assert response.status_code == 200
     assert fakes.collection.queries[0]["n_results"] == k
+
+
+# ========== DEL 5: API-KEY + STATUSKOD 401 ==========
+#
+# A5:
+# Ett anrop per endpoint som anropar modellen, samma form som klienten skickar det
+LOCKED_REQUESTS = {
+    "search": ("GET", "/search", {"params": {"q": "silver layer"}}),
+    "ask": ("POST", "/ask", {"json": {"question": "What is silver?"}}),
+}
+
+
+@pytest.mark.parametrize("endpoint", ["search", "ask"])
+# bytes: klienten vägrar en str utanför ASCII tecken
+@pytest.mark.parametrize(
+    "key", [None, "wrong-key", b"\xe5\xe4\xf6"], ids=["missing", "wrong", "non_ascii"]
+)
+def test_missing_or_wrong_key_returns_401_and_never_reaches_chroma(
+    answering_client, fakes, endpoint, key
+):
+    # answering_client skickar rätt nyckel.
+    # Saknad: den tas bort ur klienten.
+    # Fel: en annan nyckel i anropet, som ersätter klientens.
+    if key is None:
+        del answering_client.headers["X-API-Key"]
+        headers = {}
+    else:
+        headers = {"X-API-Key": key}
+
+    method, path, kwargs = LOCKED_REQUESTS[endpoint]
+    response = answering_client.request(method, path, headers=headers, **kwargs)
+
+    assert response.status_code == 401
+    # HTTP kräver att ett 401-svar säger hur man autentiserar sig
+    assert response.headers["www-authenticate"] == "APIKey"
+    # Lås är FÖRE endpointen, frågan når aldrig ens Chroma
+    assert fakes.collection.queries == []
+
+
+# B5:
+def test_health_needs_no_key():
+    response = TestClient(app).get("/health")
+
+    assert response.status_code == 200
