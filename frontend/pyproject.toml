@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 # Tom lista: uv add skriver in beroendena med lägsta versionen möjligt
 dependencies = [
     "httpx>=0.29.0",
+    "pydantic-settings>=2.16.3",
     "streamlit>=1.67.0",
 ]
 
