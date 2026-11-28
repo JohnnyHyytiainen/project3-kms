@@ -49,7 +49,7 @@ Every figure below was counted against disk and against the database on 2026-11-
 | Embedded / failed | **624** `EMBEDDED` · **7** `FAILED` |
 | Chunks in Postgres / vectors in ChromaDB | **7820** / **7820** - reconciled in both directions |
 | Full rebuild from an empty stack | **~112 s** (~88 s of it embedding) via `tools/rebuild.py` |
-| Test suite | **103 unit tests**, 0 integration |
+| Test suite | **133 unit tests**, 0 integration |
 
 ### Found and fixed
 
@@ -139,7 +139,9 @@ Requires [uv](https://docs.astral.sh/uv/) and Docker. Embedding, the API and the
 
 `cp .env.example .env`
 
-Set `DB_USER=kms_user` and `DB_NAME=kms_db` - `docker-compose.yml` creates the database with exactly those names - and choose any `DB_PASSWORD`, which the container reads from the same `.env`. `GRUNDEN_API_KEY` can stay as a placeholder through ingestion and extraction; embedding, the API and the eval harness need a real key.
+- Set `DB_USER=kms_user` and `DB_NAME=kms_db` - `docker-compose.yml` creates the database with exactly those names - and choose any `DB_PASSWORD`, which the container reads from the same `.env`. 
+- Then generate `KMS_API_KEY` with `uv run python -c "import secrets; print(secrets.token_urlsafe(32))"` and put the value in `.env`. 
+- Every command reads the settings at start and stops on the placeholder, ingestion included. `GRUNDEN_API_KEY` can stay as a placeholder through ingestion and extraction; embedding, the API and the eval harness need a real key.
 
 **3. Start infrastructure** (Postgres on `:5436`, ChromaDB on `:8006`)
 
@@ -170,7 +172,7 @@ Checks that ChromaDB and Grunden.ai answer, asks for confirmation, empties the d
 
 `uv run uvicorn kms.api.main:app --reload`
 
-Open `http://localhost:8000/docs` and try `GET /search` with a question in `q` and the number of hits in `k` (1-20, default 5). The server refuses to start if the ChromaDB collection is missing, or if Grunden.ai answers with the wrong model or dimension - it fails at startup rather than on the first query.
+Open `http://localhost:8000/docs`, press **Authorize** and enter the value of `KMS_API_KEY` from `.env`, then try `GET /search` with a question in `q` and the number of hits in `k` (1-20, default 5). Without the key, `/search` and `/ask` answer 401; `/health` needs none. The server refuses to start if the ChromaDB collection is missing, or if Grunden.ai answers with the wrong model or dimension - it fails at startup rather than on the first query.
 
 **8. Run the eval harness** (from the project root)
 
