@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     ANSWER_API_KEY: str
     ANSWER_MODEL: str
 
+    # API's egen nyckel. Skyddar varje endpoint som anropar en modell.
+    KMS_API_KEY: str = Field(min_length=32)
     CHROMA_HOST: str
     CHROMA_PORT: int
 
