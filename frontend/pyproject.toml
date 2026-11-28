@@ -18,3 +18,11 @@ build-backend = "hatchling.build"
 # src-layout som kms: paketet ligger i src/kms_frontend
 [tool.hatch.build.targets.wheel]
 packages = ["src/kms_frontend"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
