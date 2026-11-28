@@ -5,17 +5,19 @@
 """
 Serving layer for the KMS. The FastAPI app lives here and no where else.
 GET /health: endpoint to prove that the process starts - Liveness only.
-GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation.
-POST /ask: endpoint for answers - Question in, the answer + its sources out. NO reranking.
+GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
+POST /ask: endpoint for answers - Question in, the answer + its sources out. NO reranking. Requires X-API-Key
 """
 
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+import secrets
 from typing import Annotated
 
 from chromadb.api.models.Collection import Collection
 import logfire
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.security import APIKeyHeader
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine
@@ -99,6 +101,23 @@ def get_chroma_collection(request: Request) -> Collection:
 SessionDep = Annotated[Session, Depends(get_session)]
 EmbeddingClientDep = Annotated[OpenAI, Depends(get_embedding_client)]
 CollectionDep = Annotated[Collection, Depends(get_chroma_collection)]
+# APIKeyHeader läser headern X-API-Key. Saknas den eller är tom får jag 401.
+api_key_header = APIKeyHeader(name="X-API-Key")
+
+
+def require_api_key(api_key: Annotated[str, Depends(api_key_header)]) -> None:
+    """
+    Stops the request with 401 unless X-API-Key matches KMS_API_KEY. Returns nothing.
+    """
+    # compare_digest tar lika lång tid oavsett var skillnaden sitter.
+    # encode(): compare_digest vägrar str med tecken utanför ASCII, bytes tar allt.
+    if not secrets.compare_digest(api_key.encode(), settings.KMS_API_KEY.encode()):
+        # Samma svar som en saknad nyckel
+        raise HTTPException(
+            status_code=401,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "APIKey"},
+        )
 
 
 # ===== 4: Formen på det som kommer IN och kommer ut =====
@@ -131,7 +150,7 @@ def health_endpoint() -> dict[str, str]:
 
 
 # SEARCH ENDPOINT
-@app.get("/search")
+@app.get("/search", dependencies=[Depends(require_api_key)])
 def search_endpoint(
     q: Annotated[str, Query(min_length=1, description="The question")],
     session: SessionDep,
@@ -156,7 +175,7 @@ def search_endpoint(
 
 # ASK ENDPOINT
 # Param heter body och inte request då request redan betyder något annat.
-@app.post("/ask")
+@app.post("/ask", dependencies=[Depends(require_api_key)])
 def ask_endpoint(
     body: AskRequest,
     session: SessionDep,

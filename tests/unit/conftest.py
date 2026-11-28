@@ -31,6 +31,8 @@ _UNIT_TEST_DEFAULTS = {
     "ANSWER_BASE_URL": "http://answer.test/v1",
     "ANSWER_API_KEY": "test-answer-key",
     "ANSWER_MODEL": "test-model",
+    # APIts egen nyckel för tester. 32 chars MINST
+    "KMS_API_KEY": "test-kms-api-key-for-unit-tests-only",
 }
 
 # setdefault - RÖR aldrig en variabel som REDAN FINNS.
