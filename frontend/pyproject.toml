@@ -1,0 +1,20 @@
+# Frontendens eget project, pratar med APIt över HTTP och delar inga paket med kms.
+[project]
+name = "kms-frontend"
+version = "0.1.0"
+description = "Question page for the KMS. Talks to the API over HTTP only."
+requires-python = ">=3.12"
+# Tom lista: uv add skriver in beroendena med lägsta versionen möjligt
+dependencies = [
+    "httpx>=0.29.0",
+    "streamlit>=1.67.0",
+]
+
+# Samma byggverktyg som kms
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# src-layout som kms: paketet ligger i src/kms_frontend
+[tool.hatch.build.targets.wheel]
+packages = ["src/kms_frontend"]
