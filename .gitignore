@@ -134,3 +134,6 @@ docs/session_tracking/
 
 # --- SCRATCH SCRIPT ---
 scratch/
+
+# --- logfire ---
+.logfire/ 
