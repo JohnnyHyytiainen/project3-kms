@@ -174,18 +174,31 @@ Checks that ChromaDB and Grunden.ai answer, asks for confirmation, empties the d
 
 Open `http://localhost:8000/docs`, press **Authorize** and enter the value of `KMS_API_KEY` from `.env`, then try `GET /search` with a question in `q` and the number of hits in `k` (1-20, default 5). Without the key, `/search` and `/ask` answer 401; `/health` needs none. The server refuses to start if the ChromaDB collection is missing, or if Grunden.ai answers with the wrong model or dimension - it fails at startup rather than on the first query.
 
-**8. Run the eval harness** (from the project root)
+**8. Start the question page** (in a second terminal, with the API running)
+
+`cp frontend/.env.example frontend/.env`
+
+Set `KMS_API_KEY` in `frontend/.env` to the same value as in `.env`. The page is its own uv project in `frontend/` and reads only its own `.env`.
+
+`cd frontend`  
+`uv sync`  
+`uv run streamlit run src/kms_frontend/app.py`
+
+Streamlit opens the page on `http://localhost:8501`. A wrong value in `frontend/.env` shows as an error when the page loads. The page reads `frontend/.env` once per server process, so a changed value needs a restart of the page.
+
+**9. Run the eval harness** (from the project root)
 
 `uv run python -m kms.evaluation.harness`  
 `uv run python -m kms.evaluation.harness holdout.jsonl`
 
 The first runs the dev set. The hold-out set only runs when named.
 
-**9. Run the tests**
+**10. Run the tests**
 
-`uv run pytest`
+`uv run pytest`  
+`uv run --directory frontend pytest`
 
-Unit tests only - no database, ChromaDB or network needed. Same command as CI.
+Unit tests only - no database, ChromaDB or network needed. The second command runs the page's tests in its own environment. Same commands as CI.
 
 ## 7. What's Next
 
