@@ -31,7 +31,10 @@ def build_client(
     transport: httpx.BaseTransport | None = None,
 ) -> httpx.Client:
     """
-    One client per page session. All requests carries the key in X-API-Key.
+    Returns the client the page uses to reach the API. The page builds it once
+    per server process, and every visitor shares it. Every request carries the
+    key in X-API-Key.
+
     If page is running, transport is None. Tests passes a fake API.
     timeout is the wait for the answer. Connecting has its own limit, CONNECT_TIMEOUT.
     """
