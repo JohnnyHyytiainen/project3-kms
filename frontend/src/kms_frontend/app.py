@@ -33,19 +33,21 @@ def get_client() -> httpx.Client:
     )
 
 
+# === 2: Hämtas vid varje körning, så fel i .env syns när sidan laddas ===
+client = get_client()
 st.title("KMS")
 
-# === 2: Formuläret skickar först när knappen trycks ===
+# === 3: Formuläret skickar först när knappen trycks ===
 with st.form("ask_form"):
     question = st.text_input("Question")
     submitted = st.form_submit_button("Ask")
 
-# --- 3: Körs bara i körningen där knappen trycktes ---
+# --- 4: Körs bara i körningen där knappen trycktes ---
 if submitted:
     try:
         # Spinner syns så länge blocket väntar svar från API't
         with st.spinner("Searching the material"):
-            result = ask(get_client(), question, k=NUM_SOURCES)
+            result = ask(client, question, k=NUM_SOURCES)
     except ApiError as exc:
         # Meningen i ApiError är redan skriven för user i api_client
         st.error(str(exc))
