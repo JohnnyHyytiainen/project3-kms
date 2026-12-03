@@ -1,0 +1,118 @@
+# test_api_client.py - klienten mot mock API.
+# Kod: Engelska
+# Kommentarer: Svenska
+
+"""
+Tests for kms_frontend.api_client. httpx.MockTransport plays the API: no server, no network.
+"""
+
+import json
+
+import httpx
+import pytest
+
+from kms_frontend.api_client import ApiError, ask, build_client
+
+ANSWER = {"question": "q", "answer": "the answer", "sources": [{"document_id": 1}]}
+
+# Sidans meningar till användaren, samma text som i api_client.py
+MISCONFIGURED = "Page is not correctly configured. Please contact an administrator + your loved ones."
+NOT_ACCEPTED = "Query was not accepted. Write a new one and try again."
+SERVER_ERROR = (
+    "Websites server hit an unexpected error, here have a generic catch all 500 error."
+)
+UNEXPECTED = "Unexpected response from the API."
+TOO_SLOW = "Answer took too long. Try again."
+UNREACHABLE = "API can't be reached right now."
+
+
+# ===== 1: Attrappen spelar APIt och sparar varje request den får =====
+class FakeApi:
+    """Answers with the given status and body, or raises the given error. Checks nothing."""
+
+    def __init__(
+        self,
+        status: int = 200,
+        body: dict | None = None,
+        error: type[httpx.TransportError] | None = None,
+    ):
+        self.status = status
+        self.body = body
+        self.error = error
+        # Testerna läser härifrån vad klienten faktiskt skickade
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error("fake error", request=request)
+        return httpx.Response(self.status, json=self.body)
+
+
+def make_client(
+    fake: FakeApi, api_key: str = "key", timeout: float = 5.0
+) -> httpx.Client:
+    """The real build_client, with the fake API as transport."""
+    return build_client("http://kms.test", api_key, timeout, httpx.MockTransport(fake))
+
+
+# ===== 2: Det klienten skickar: två värden var, inget av dem standardvärdet =====
+@pytest.mark.parametrize("api_key", ["key-one", "key-two"])
+def test_build_client_sends_the_key_in_x_api_key(api_key):
+    fake = FakeApi(body=ANSWER)
+    ask(make_client(fake, api_key=api_key), "q", 5)
+    assert fake.requests[0].headers["X-API-Key"] == api_key
+
+
+@pytest.mark.parametrize("timeout", [3.5, 42.0])
+def test_build_client_sets_the_timeout(timeout):
+    client = make_client(FakeApi(), timeout=timeout)
+    # timeout gäller väntan på svaret, anslutningen har sin egen fasta gräns
+    assert client.timeout.read == timeout
+    assert client.timeout.connect == 5.0
+
+
+@pytest.mark.parametrize(
+    ("question", "k"), [("what is a chunk?", 3), ("vad är RAG?", 12)]
+)
+def test_ask_posts_question_and_k_to_ask(question, k):
+    fake = FakeApi(body=ANSWER)
+    ask(make_client(fake), question, k)
+    request = fake.requests[0]
+    assert request.method == "POST"
+    assert request.url.path == "/ask"
+    assert json.loads(request.content) == {"question": question, "k": k}
+
+
+# ===== 3: Ett svar kom, statuskoden avgör =====
+def test_ask_returns_the_body_on_200():
+    assert ask(make_client(FakeApi(body=ANSWER)), "q", 5) == ANSWER
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, MISCONFIGURED),
+        (422, NOT_ACCEPTED),
+        (500, SERVER_ERROR),
+        (503, SERVER_ERROR),
+        (418, UNEXPECTED),
+    ],
+)
+def test_ask_turns_an_error_status_into_a_message_for_the_user(status, message):
+    with pytest.raises(ApiError) as exc_info:
+        ask(make_client(FakeApi(status=status)), "q", 5)
+    assert str(exc_info.value) == message
+
+
+# ===== 4: Inget svar alls =====
+def test_ask_turns_a_timeout_into_the_timeout_message():
+    with pytest.raises(ApiError) as exc_info:
+        ask(make_client(FakeApi(error=httpx.ReadTimeout)), "q", 5)
+    assert str(exc_info.value) == TOO_SLOW
+
+
+def test_ask_turns_a_refused_connection_into_the_unreachable_message():
+    with pytest.raises(ApiError) as exc_info:
+        ask(make_client(FakeApi(error=httpx.ConnectError)), "q", 5)
+    assert str(exc_info.value) == UNREACHABLE

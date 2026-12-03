@@ -46,3 +46,12 @@ jobs:
       # ALDRIG riktig .env, det behövs ej och den är .gitignored sedan tidigare
       - name: Run tests
         run: uv run pytest
+
+
+      # Steg H) Frågesidan är ett eget uv-projekt med egna deps i frontend/
+      - name: Install frontend dependencies
+        run: uv sync --directory frontend
+
+      # Steg I) Kör sidans tester. Ruff i steg E och F täcker redan frontend/
+      - name: Run frontend tests
+        run: uv run --directory frontend pytest
