@@ -52,3 +52,10 @@ if submitted:
     else:
         # Else körs endast när try går igenom u tan fel
         st.markdown(result["answer"])
+        # Sources i samma ordning med samma nr som modellen fick
+        st.subheader("Sources")
+        for source in result["sources"]:
+            # Rubrik: [rank] filnamn, samma [n] som output svaret
+            with st.expander(f"[{source['rank']}] {source['filename']}"):
+                # texten visas exakt som modellen fick utan markdown tolkning
+                st.text(source["text"])
