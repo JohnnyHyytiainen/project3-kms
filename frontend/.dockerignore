@@ -1,0 +1,25 @@
+# .dockerignore - styr vad som skickas till byggmotorn
+# Läggs i frontend/ eftersom byggkontexten är frontend/ och inte repots rot.
+# Docker läser ALDRIG .gitignore, därför står .env även här.
+
+# ===== MINA HEMLIGHETER =====
+# Den riktiga nyckeln. Värdet ska komma utifrån, från Azure eller docker run
+.env
+
+# ===== VENV OCH BYGGRESTER =====
+# Imagen bygger sin EGEN venv
+.venv/
+**/__pycache__/
+**/*.py[cod]
+
+# ===== VERKTYGENS CACHE =====
+.pytest_cache/
+.ruff_cache/
+
+# ===== TESTER =====
+# Körs i CI och lokalt, aldrig i imagen
+tests/
+
+# ===== DOCKERS EGNA FILER =====
+Dockerfile
+.dockerignore
