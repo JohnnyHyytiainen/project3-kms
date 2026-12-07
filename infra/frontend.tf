@@ -1,0 +1,72 @@
+
+# frontend.tf
+# Miljön som container apparna något något etc etc 
+
+# ===== CONTAINER APPS-MILJÖN =====
+resource "azurerm_container_app_environment" "main" {
+  name                = "cae-kms"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+}
+
+# ===== SIDAN =====
+resource "azurerm_container_app" "frontend" {
+  name                         = "ca-kms-frontend"
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  resource_group_name          = azurerm_resource_group.main.name
+  revision_mode                = "Single"
+
+  depends_on = [azurerm_role_assignment.acr_pull]
+
+  # Identiteten från registry.tf, den som får hämta ur registret
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.apps.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.acr.login_server
+    identity = azurerm_user_assigned_identity.apps.id
+  }
+
+  # Nyckeln sparas som hemlighet i container appen
+  secret {
+    name  = "kms-api-key"
+    value = var.app_env["KMS_API_KEY"]
+  }
+
+  # Publik HTTPS-adress, trafiken går vidare till Streamlits port
+  ingress {
+    external_enabled = true
+    target_port      = 8501
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  template {
+    # 0 = sidan stängs av när ingen använder den, första besöket väcker den
+    min_replicas = 0
+    max_replicas = 1
+
+    container {
+      name   = "frontend"
+      image  = terraform_data.frontend_image.output
+      cpu    = 0.5
+      memory = "1Gi"
+
+      env {
+        name  = "KMS_API_URL"
+        value = "http://ca-kms-api"
+      }
+
+      # Värdet hämtas ur hemligheten ovan
+      env {
+        name        = "KMS_API_KEY"
+        secret_name = "kms-api-key"
+      }
+    }
+  }
+}

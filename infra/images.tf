@@ -1,0 +1,15 @@
+# images.tf
+# Kräver att Docker Desktop är igång och att du är inloggad med az login.
+
+# ===== SIDANS IMAGE =====
+# input = imagens fulla namn, som frontend.tf läser som output
+# En ny image_tag ger ett nytt bygge och en ny push
+resource "terraform_data" "frontend_image" {
+  input            = "${azurerm_container_registry.acr.login_server}/kms-frontend:${var.image_tag}"
+  triggers_replace = var.image_tag
+
+  # Körs från infra/ därför ../frontend som byggkontext
+  provisioner "local-exec" {
+    command = "az acr login --name ${azurerm_container_registry.acr.name} && docker build -t ${self.input} ../frontend && docker push ${self.input}"
+  }
+}
