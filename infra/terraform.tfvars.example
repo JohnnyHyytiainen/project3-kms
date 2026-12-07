@@ -1,0 +1,20 @@
+# terraform.tfvars.example
+# Kopiera till terraform.tfvars (ignoreras av git) och fyll i personliga värden:
+#   cp terraform.tfvars.example terraform.tfvars
+
+# ===== PERSONLIGT =====
+
+subscription_id = "" # az account show --query id -o tsv
+suffix          = "" # users initialer, små bokstäver, t.ex "jh"
+
+# ===== HEMLIGHETER - kopiera värdena ur .env =====
+# Samma nyckel som KMS_API_KEY i API:ts .env och i frontend/.env, minst 32 tecken
+
+app_env = {
+  KMS_API_KEY = ""
+}
+
+# ===== VALFRITT - avkommentera för att ändra ett default =====
+
+# location  = "swedencentral"
+# image_tag = "v2"   # höj efter en kodändring
