@@ -12,4 +12,8 @@ resource "terraform_data" "frontend_image" {
   provisioner "local-exec" {
     command = "az acr login --name ${azurerm_container_registry.acr.name} && docker build -t ${self.input} ../frontend && docker push ${self.input}"
   }
+  # Ett nytt eller ett uppdaterat register ska få en ny build och push av imagen
+  lifecycle {
+    replace_triggered_by = [azurerm_container_registry.acr]
+  }
 }
