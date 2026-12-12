@@ -31,7 +31,7 @@ variable "app_env" {
 variable "location" {
   description = "Azure-region. Byt region om student acc inte tillåter den här just nu."
   type        = string
-  default     = "swedencentral"
+  default     = "polandcentral"
 }
 
 variable "resource_group_name" {

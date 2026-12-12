@@ -9,12 +9,16 @@ suffix          = "" # users initialer, små bokstäver, t.ex "jh"
 
 # ===== HEMLIGHETER - kopiera värdena ur .env =====
 # Samma nyckel som KMS_API_KEY i API:ts .env och i frontend/.env, minst 32 tecken
+# Generera samma nyckel likt KMS_API_KEY för DB_PASSWORD
+# Endast bokstäver, siffror, - och _
+# Ett @ eller / förstör hela lösenordet
 
 app_env = {
   KMS_API_KEY = ""
+  DB_PASSWORD = ""
 }
 
 # ===== VALFRITT - avkommentera för att ändra ett default =====
 
-# location  = "swedencentral"
+# location  = "polandcentral"
 # image_tag = "v2"   # höj efter en kodändring

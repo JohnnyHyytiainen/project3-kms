@@ -3,18 +3,37 @@
 # Miljön som container apparna något något etc etc 
 
 # ===== CONTAINER APPS-MILJÖN =====
-resource "azurerm_container_app_environment" "main" {
-  name                = "cae-kms"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
+# Skapas med azapi som sätter miljöns läge.
+# WorkloadProfiles ger stöd för Azure Files och för appar som anropar varandra med namn
+resource "azapi_resource" "environment" {
+  type      = "Microsoft.App/managedEnvironments@2026-07-01"
+  name      = "cae-kms"
+  parent_id = azurerm_resource_group.main.id
+  location  = azurerm_resource_group.main.location
+
+  body = {
+    properties = {
+      environmentMode = "WorkloadProfiles"
+
+      # Consumption: apparna debiteras per sekund
+      workloadProfiles = [
+        {
+          name                = "Consumption"
+          workloadProfileType = "Consumption"
+        }
+      ]
+    }
+  }
 }
 
 # ===== SIDAN =====
 resource "azurerm_container_app" "frontend" {
   name                         = "ca-kms-frontend"
-  container_app_environment_id = azurerm_container_app_environment.main.id
+  container_app_environment_id = azapi_resource.environment.id
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
+  # Appen körs i miljöns Consumption-profil
+  workload_profile_name = "Consumption"
 
   depends_on = [azurerm_role_assignment.acr_pull]
 
