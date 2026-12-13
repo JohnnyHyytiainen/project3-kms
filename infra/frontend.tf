@@ -76,9 +76,10 @@ resource "azurerm_container_app" "frontend" {
       cpu    = 0.5
       memory = "1Gi"
 
+      # API'ts publika HTTPS-adress, kopplad till container appen i api.tf
       env {
         name  = "KMS_API_URL"
-        value = "http://ca-kms-api"
+        value = "https://${azurerm_container_app.api.ingress[0].fqdn}"
       }
 
       # Värdet hämtas ur hemligheten ovan
