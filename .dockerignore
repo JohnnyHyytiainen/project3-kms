@@ -1,0 +1,18 @@
+# .dockerignore
+# Sidans image byggs med frontend/ som kontext och läser frontend/.dockerignore.
+# * ignorerar allt
+*
+
+# ===== DET IMAGEN BEHÖVER =====
+# ! släpper in igen. Samma filer som COPY-raderna i Dockerfile.
+# README.md krävs!!! pyproject.toml pekar på den och bygget av paketet kms vägrar utan den.
+!pyproject.toml
+!uv.lock
+!.python-version
+!README.md
+!src/
+
+# ===== BYGGRESTER =====
+# Står efter !src/ då en senare rad vinner över en tidigare,
+# Imagen skapar sina egna .pyc-filer.
+**/__pycache__/

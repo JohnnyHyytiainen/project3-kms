@@ -137,3 +137,13 @@ scratch/
 
 # --- logfire ---
 .logfire/ 
+
+# --- Terraform ---
+# State och tfvars håller hemligheter i klartext. 
+# .terraform/ är den nedladdade providern
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+tfplan
+crash.log
