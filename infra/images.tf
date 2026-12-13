@@ -17,3 +17,19 @@ resource "terraform_data" "frontend_image" {
     replace_triggered_by = [azurerm_container_registry.acr]
   }
 }
+
+# ====== API IMAGE ======
+# liknande mönster som frontendens image
+resource "terraform_data" "api_image" {
+  input            = "${azurerm_container_registry.acr.login_server}/kms-api:${var.image_tag}"
+  triggers_replace = var.image_tag
+
+  # Körs från infra/ folder, därför används .. som byggkontext, roten med Dockerfile och .dockerignore
+  provisioner "local-exec" {
+    command = "az acr login --name ${azurerm_container_registry.acr.name} && docker build -t ${self.input} .. && docker push ${self.input}"
+  }
+  # Nytt eller uppdaterat register ska få ny build + push av nya imagen
+  lifecycle {
+    replace_triggered_by = [azurerm_container_registry.acr]
+  }
+}
