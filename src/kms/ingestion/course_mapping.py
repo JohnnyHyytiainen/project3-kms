@@ -8,6 +8,7 @@
 REPO_TO_COURSE_TAG: dict[str, str] = {
     "AI_engineering_course": "ai_engineering",
     "AI_engineering_four_weeks_course": "ai_engineering_4wk",
+    "AI_ops": "ai_ops",
     "ai_intro_course_two_weeks": "ai_intro_2wk",
     "cloud_databricks_azure_course": "cloud_databricks_azure",
     "data_modeling_course": "data_modeling",
