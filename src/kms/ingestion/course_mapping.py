@@ -17,6 +17,7 @@ REPO_TO_COURSE_TAG: dict[str, str] = {
     "data_warehouse_course": "data_warehouse",
     "data_engineering_course": "data_engineering",
     "duckdb_sql_analytics_course": "sql_analytics",
+    "linux_fundamentals_course": "linux_fundamentals",
     "llmops_course": "llmops",
     "programmering_inom_dataplatform_development": "data_platform_development",
     "python_course": "python",
