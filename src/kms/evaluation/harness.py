@@ -193,5 +193,5 @@ def run_eval(filename: str) -> dict[str, float]:
 
 
 if __name__ == "__main__":
-    # dev.jsonl som standard. Hold-out bara när den anges uttryckligen.
+    # dev.jsonl som standard. test.jsonl bara när den anges
     run_eval(sys.argv[1] if len(sys.argv) > 1 else "dev.jsonl")
