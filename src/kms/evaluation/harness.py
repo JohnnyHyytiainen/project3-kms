@@ -12,6 +12,9 @@ Two measurements, both on DOCUMENTS and NOT on text:
 - MRR: Mean of 1 / rank of the first expected document, 0 when none came up.
 
 K counts CHUNKS and not documents. One document can take one or more places in top k.
+
+A question with an empty expected_sources has no answer in the corpus.
+Those questions are listed separately and are outside both measurements.
 """
 
 import sys
@@ -74,6 +77,24 @@ def load_pairs(path: Path) -> list[EvaluationPair]:
     return pairs
 
 
+# ====== 2B: SPLITTER ======
+# Delar svaren i grupper, med och utan svar
+def split_by_answer(
+    pairs: list[EvaluationPair],
+) -> tuple[list[EvaluationPair], list[EvaluationPair]]:
+    """
+    Splits answers into two categories.
+
+    Questions WITH an answer in corpus,
+    questions WITHOUT an answer in corpus.
+
+    ONLY questions WITH an answer count in hit rate@k + MRR.
+    """
+    with_answer = [pair for pair in pairs if pair.expected_sources]
+    without_answer = [pair for pair in pairs if not pair.expected_sources]
+    return with_answer, without_answer
+
+
 # ========== 3: source_path -> dokumentet ==========
 # Funktion för mina FÖRVÄNTADE dokument
 def expected_documents(
@@ -128,6 +149,7 @@ def summarize_hits(ranks: list[int | None]) -> dict[str, float]:
 def run_eval(filename: str) -> dict[str, float]:
     """Runs every pair in eval/<FILENAME> through search() and prints out result."""
     pairs = load_pairs(EVAL_DIR / filename)
+    with_answer, without_answer = split_by_answer(pairs)
 
     # Samma motor som lifespan i kms.api.main: samma modell, samma samling
     engine = create_engine(settings.database_url)
@@ -142,7 +164,7 @@ def run_eval(filename: str) -> dict[str, float]:
     # EN session för både översättning OCH sökning - Samma databasläge
     with Session(engine) as session:
         expected_by_id = expected_documents(session, pairs)
-        for pair in pairs:
+        for pair in with_answer:
             hits = search(
                 pair.question,
                 MAX_K,
@@ -158,9 +180,15 @@ def run_eval(filename: str) -> dict[str, float]:
     engine.dispose()
 
     scores = summarize_hits(ranks)
-    print(f"\n{filename}: {len(pairs)} questions")
+    print(f"\n{filename}: {len(with_answer)} questions with answer")
     for name, value in scores.items():
         print(f"  {name:<14} {value:.2f}")
+
+    # Frågorna utan svar listas separat
+    if without_answer:
+        print(f"\n{filename}: {len(without_answer)} questions without answer")
+        for pair in without_answer:
+            print(f"{pair.id} {pair.question}")
     return scores
 
 
