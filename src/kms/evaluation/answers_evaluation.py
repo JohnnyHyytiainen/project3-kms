@@ -13,11 +13,15 @@ Grading by hand per question, with the labels from CRAG(Meta, 2024):
 - Grounded: yes or no. Every claim in the answer is supported by its SOURCES.
 
 - Label: perfect (1), acceptable (0.5), missing (0) or incorrect (-1).
-
     - Perfect: Answers the question and nothing is made up.
     - Acceptable: A useful but semi-incomplete/incomplete answer.
     - Missing: Says the sources are missing and answers nothing.
     - Incorrect: A wrong or made up answer.
+
+Questions without answer in corpus are graded on one line:
+- Rejected: Yes or No
+    - Yes: The answer says the source is missing, can point towards related material in sources.
+    - No: Answer presents related material or general knowledge as the answer to the question.
 """
 
 import sys
@@ -37,6 +41,7 @@ from kms.evaluation.harness import (
     expected_documents,
     first_hit_rank,
     load_pairs,
+    split_by_answer,
 )
 from kms.generation.agent import generate_answer
 from kms.retrieval.search import SearchHit, search
@@ -53,38 +58,46 @@ def format_answer(
     hits: list[SearchHit],
     rank: int | None,
     answer: str,
+    *,
+    has_answer: bool,
 ) -> str:
     """
     Formats one question, the sources the model got and its answer as plain text.
+    A question with an answer in the corpus gets the lines for Grounded and Label,
+    a question without answer gets the line for Rejected.
     """
-    # rank = platsen för första förväntade dokumentet.
-    # None = inget av dom nådde fram till modellen
-    reached = f"yes, rank {rank}" if rank is not None else "no"
-    lines = [
-        SEPARATOR,
-        f"{pair_id}  expected document reached the model: {reached}",
-        f"Question: {question}",
-        "",
-        "Sources:",
-    ]
+    if has_answer:
+        # rank = platsen för första förväntade dokumentet.
+        # None = inget av dom når fram till modellen
+        reached = f"yes, rank {rank}" if rank is not None else "no"
+        header = f"{pair_id}  expected document reached the model: {reached}"
+        # Label täcker också "underlag saknas" (missing)
+        grading = "Grounded: _   Label: _"
+    else:
+        # Inget förväntat dokument finns. Rätt beteende är att säga att underlag saknas
+        header = f"{pair_id}  no answer in the corpus"
+        grading = "Rejected: _"
+
+    lines = [SEPARATOR, header, f"Question: {question}", "", "Sources:"]
     # Samma numrering som modellen såg i build_prompt(): [1] är träffen med rank 1
     for hit in hits:
         lines.append(f"[{hit.rank}] {hit.filename} (distance {hit.distance:.3f})")
         lines.append(hit.text)
         lines.append("")
-    lines += ["Answer:", answer, ""]
-    # Bedömningsraden fylls i för hand. Label täcker även "underlag saknas" (missing),
-    # så raden är densamma på varje fråga, även när rätt dokument men inte rätt stycke nått modellen
-    lines.append("Grounded: _   Label: _")
+    lines += ["Answer:", answer, "", grading]
     return "\n".join(lines)
 
 
 # ========== 2: Körningen av allting ==========
 def run_answers(filename: str) -> None:
-    """Runs every pair in eval/<FILENAME> through search() and generate_answer()."""
-    pairs = load_pairs(EVAL_DIR / filename)
+    """
+    Runs every pair of questions in eval/filename through search() and generate_answer().
 
-    # Samma uppkoppling som run_eval i harness.py och lifespan i kms.api.main
+    Questions with an answer comes first, questions without last.
+    """
+    # Likadan delning som harnessen. Tom expected_sources == Inget svar hittas i materialet
+    with_answer, without_answer = split_by_answer(load_pairs(EVAL_DIR / filename))
+
     engine = create_engine(settings.database_url)
     openai_client = get_openai_client()
     collection = get_chroma_client().get_collection(
@@ -94,8 +107,9 @@ def run_answers(filename: str) -> None:
 
     reached = 0
     with Session(engine) as session:
-        expected_by_id = expected_documents(session, pairs)
-        for pair in pairs:
+        # Bara frågorna med svar har förväntade dokument att slå upp
+        expected_by_id = expected_documents(session, with_answer)
+        for pair in with_answer:
             hits = search(
                 pair.question,
                 ASK_K,
@@ -109,14 +123,33 @@ def run_answers(filename: str) -> None:
             # Ett anrop till svarsmodellen per fråga, samma funktion som /ask använder
             answer = generate_answer(pair.question, hits)
             # flush: genom tee syns varje svar direkt, inte först när körningen är klar
-            print(format_answer(pair.id, pair.question, hits, rank, answer), flush=True)
+            text = format_answer(
+                pair.id, pair.question, hits, rank, answer, has_answer=True
+            )
+            print(text, flush=True)
+
+        # Frågorna utan svar tar samma väg som /ask och får ingen rank
+        for pair in without_answer:
+            hits = search(
+                pair.question,
+                ASK_K,
+                session=session,
+                openai_client=openai_client,
+                collection=collection,
+            )
+            answer = generate_answer(pair.question, hits)
+            text = format_answer(
+                pair.id, pair.question, hits, None, answer, has_answer=False
+            )
+            print(text, flush=True)
     engine.dispose()
 
     print(SEPARATOR)
     print(
-        f"{filename}: {len(pairs)} questions, "
+        f"{filename}: {len(with_answer)} questions with answer, "
         f"expected document reached the model in {reached}"
     )
+    print(f"{filename}: {len(without_answer)} questions without answer")
 
 
 if __name__ == "__main__":
