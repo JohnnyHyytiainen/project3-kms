@@ -7,15 +7,25 @@
 subscription_id = "" # az account show --query id -o tsv
 suffix          = "" # users initialer, små bokstäver, t.ex "jh"
 
-# ===== HEMLIGHETER - kopiera värdena ur .env =====
-# Samma nyckel som KMS_API_KEY i API:ts .env och i frontend/.env, minst 32 tecken
-# Generera samma nyckel likt KMS_API_KEY för DB_PASSWORD
-# Endast bokstäver, siffror, - och _
-# Ett @ eller / förstör hela lösenordet
+# ===== VÄRDENA UR .env - samma namn och värden som i API'ts .env =====
+# Alla sju nycklar måste finnas: api.tf läser var och en med var.app_env["NAMN"]
+#
+# KMS_API_KEY: samma nyckel som i API'ts .env och i frontend/.env, minst 32 tecken
+# DB_PASSWORD: generera på samma sätt som KMS_API_KEY
+#   Endast bokstäver, siffror, - och _
+#   Ett @ eller / förstör hela lösenordet
 
 app_env = {
-  KMS_API_KEY = ""
-  DB_PASSWORD = ""
+  # Hemligheterna, blir secrets i container appen
+  KMS_API_KEY     = ""
+  DB_PASSWORD     = ""
+  GRUNDEN_API_KEY = ""
+  ANSWER_API_KEY  = ""
+  LOGFIRE_TOKEN   = ""
+
+  # Svarsmodellen, vanliga miljövariabler i container appen
+  ANSWER_BASE_URL = "https://api.grunden.ai/v1"
+  ANSWER_MODEL    = "deepseek-v4.1-flash-1214"
 }
 
 # ===== VALFRITT - avkommentera för att ändra ett default =====

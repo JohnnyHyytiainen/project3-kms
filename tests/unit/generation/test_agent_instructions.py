@@ -6,15 +6,18 @@
 # Rank 2 och 5. INTE rank 1 och 2.
 # Med rank 1 och 2 ger platsen i listan samma nummer och bugs blir svåra att se.
 #
+# A2: Varje källa bär sin typ i rubriken, så att modellen ser vilka källor som är tal.
+# Två olika typer, pdf och transcript, så att en hårdkodad typ syns.
+#
 
 from kms.generation.agent_instructions import build_prompt
 from kms.retrieval.search import SearchHit
 
 
 # Helper-funktion för att skapa mina hits för hand
-def create_hit(rank, filename, text):
+def create_hit(rank, filename, source_type, text):
     """
-    A built function for hits. build_prompt() only reads rank, filename and text.
+    A built function for hits. build_prompt() reads rank, filename, source_type and text.
     All the other fields only have to be valid and follow its expected values.
     """
     return SearchHit(
@@ -24,7 +27,7 @@ def create_hit(rank, filename, text):
         document_id=1,
         chunk_index=0,
         filename=filename,
-        source_type="pdf",
+        source_type=source_type,
         courses=["data_platform"],
         source_location=None,
     )
@@ -34,14 +37,14 @@ def create_hit(rank, filename, text):
 # A1: numret är träffens rank, så att t.ex [5] i svaret pekar mot och på rätt källa.
 def test_build_prompt_numbers_sources_by_rank():
     hits = [
-        create_hit(2, "slides_medallion.pdf", "Silver holds cleaned data."),
-        create_hit(5, "notes_bronze.md", "Bronze holds raw data."),
+        create_hit(2, "slides_medallion.pdf", "pdf", "Silver holds cleaned data."),
+        create_hit(5, "bronze_lesson.md", "transcript", "Bronze holds raw data."),
     ]
 
     prompt = build_prompt("What is silver?", hits)
 
-    # Varje källa(source) ska vara: [rank] filnamn, radbrytning, texten
-    assert "[2] slides_medallion.pdf\nSilver holds cleaned data." in prompt
-    assert "[5] notes_bronze.md\nBronze holds raw data." in prompt
+    # Varje källa(source) ska vara: [rank] filnamn (typ), radbrytning, texten
+    assert "[2] slides_medallion.pdf (pdf)\nSilver holds cleaned data." in prompt
+    assert "[5] bronze_lesson.md (transcript)\nBronze holds raw data." in prompt
     # Frågan ska stå sist EFTER alla källor
     assert prompt.endswith("Question: What is silver?")
