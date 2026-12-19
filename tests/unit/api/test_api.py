@@ -19,27 +19,37 @@
 #
 # DEL 3: Uppstarten(Lifespan) - with TestClient(app) som startar appen.
 # A3: En saknad samling stoppar startern.
-# B3: En LYCKAD start ska lägga klienterna på app.state och köra kontrollen mot Grunden.
+# B3: En LYCKAD start ska lägga klienterna på app.state och köra kontrollen mot Grunden. Avslutet ska stänga rerankers klient.
 #
 # DEL 4: /ask - Frågan i bodyn som JSON, svaret går genom svarsmodellen
 # A4: Svaret är modellens text, och källorna är träffarna ur Postgres.
 # B4: Tom och saknad fråga ger 422, och felet pekar på question i bodyn.
 # C4: k ett steg UTANFÖR gränserna, 0 och 21, ger 422 och felet pekar på k i bodyn.
-# D4: k precis INNANFÖR gränserna, 1 och 20, ska ge 200 och k når ChromaDB som n_results, om inte ska testet skrika rött.
+# D4: k precis INNANFÖR gränserna, 1 och 20, ska ge 200 och ChromaDB får alltid RERANK_CANDIDATES som n_results.
+# E4: Källorna följer omrankarens ordning, och k bestämmer hur många dom är.
 #
 # Del 5: API key + status code 401.
 # A5: saknar, fel och inget ASCII format, nyckeln ger 401 på /search+ask endpoint, request når aldrig ens fram till ChromaDB
 # B5: /health-endpoint är öppen och ska svara utan behov av nyckel.
 
+import json
 from types import SimpleNamespace
 
 import pytest
 from chromadb.errors import NotFoundError
 from fastapi.testclient import TestClient
+import httpx2
 
-from kms.api.main import app, get_chroma_collection, get_embedding_client, get_session
+from kms.api.main import (
+    app,
+    get_chroma_collection,
+    get_embedding_client,
+    get_reranker_client,
+    get_session,
+)
 from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME, EMBEDDING_DIM, EMBEDDING_MODEL
+from kms.retrieval.rerank import RERANK_CANDIDATES
 from search_fakes import FakeClient, FakeCollection, FakeSession, make_chunk
 from kms.generation.agent import answer_agent
 from pydantic_ai.models.test import TestModel
@@ -57,6 +67,17 @@ def unused_dependency():
     return None
 
 
+def reversed_scores(request: httpx2.Request) -> httpx2.Response:
+    """
+    A stand-in for Grundens own /rerank endpoint.
+    The last text gets the highest score,
+    this way the rerankers order is the reverse of Chromas order.
+    """
+    texts = json.loads(request.content)["texts"]
+    scored = [{"index": i, "score": i / len(texts)} for i in range(len(texts))]
+    return httpx2.Response(200, json=scored)
+
+
 @pytest.fixture
 def client():
     """
@@ -66,6 +87,7 @@ def client():
     app.dependency_overrides[get_session] = unused_dependency
     app.dependency_overrides[get_embedding_client] = unused_dependency
     app.dependency_overrides[get_chroma_collection] = unused_dependency
+    app.dependency_overrides[get_reranker_client] = unused_dependency
     yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
@@ -73,7 +95,7 @@ def client():
 @pytest.fixture
 def fakes():
     """
-    One chunk, and the three stand-ins that lead up to it.
+    One chunk, and the three stand-ins that lead up to it and the rerankers client.
     The test gets the same instance as answering_client, so it's possible to inspect what was sent.
     """
     chunk = make_chunk(0, "The silver layer holds cleaned data.")
@@ -82,6 +104,11 @@ def fakes():
         session=FakeSession([chunk]),
         openai_client=FakeClient(),
         collection=FakeCollection(ids=[str(chunk.vector_id)], distances=[0.12]),
+        # MockTransport används istället för riktiga requests mot ett API.
+        rerank_client=httpx2.Client(
+            base_url="http://rerank.test",
+            transport=httpx2.MockTransport(reversed_scores),
+        ),
     )
 
 
@@ -94,6 +121,7 @@ def answering_client(fakes):
     app.dependency_overrides[get_session] = lambda: fakes.session
     app.dependency_overrides[get_embedding_client] = lambda: fakes.openai_client
     app.dependency_overrides[get_chroma_collection] = lambda: fakes.collection
+    app.dependency_overrides[get_reranker_client] = lambda: fakes.rerank_client
     yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
@@ -231,6 +259,8 @@ def test_startup_puts_clients_on_app_state(monkeypatch):
     # Samlingen hämtades med korpusens namn samt att kontrollen gick mot korpusens modell
     assert chroma_client.requested == [COLLECTION_NAME]
     assert openai_client.embeddings.calls[0]["model"] == EMBEDDING_MODEL
+    # ALLT efter yield ska ha körts. Rerankers klient är stängd
+    assert app.state.rerank_client.is_closed
 
 
 # ========== DEL 4: /ASK - FRÅGAN I BODYN, SVARET GENOM SVARSMODELLEN ==========
@@ -250,6 +280,8 @@ def test_ask_returns_answer_and_sources(answering_client, fakes):
     assert body["answer"] == answer_text
     [source] = body["sources"]
     assert source["text"] == fakes.chunk.content
+    # /ask ska lämna ut RerankedHit. En chunk ska inte ha några kopior
+    assert source["copies"] == []
 
 
 # B4:
@@ -277,7 +309,9 @@ def test_ask_k_out_of_bounds_returns_422(client, k):
 # D4:
 # Precis innanför  ge=1, le=20 gränserna.
 @pytest.mark.parametrize("k", [1, 20])
-def test_ask_k_at_bounds_returns_200_and_reaches_chroma(answering_client, fakes, k):
+def test_ask_k_at_bounds_returns_200_and_chroma_gets_the_candidates(
+    answering_client, fakes, k
+):
     # /ask går vidare till svarsmodellen efter sökningen
     # Utan override stoppar spärren i conftest.py
     with answer_agent.override(model=TestModel()):
@@ -286,7 +320,32 @@ def test_ask_k_at_bounds_returns_200_and_reaches_chroma(answering_client, fakes,
         )
 
     assert response.status_code == 200
-    assert fakes.collection.queries[0]["n_results"] == k
+    # Chroma får alltid taket(max antal texter som är 32). K gäller sources EFTER reranking
+    assert fakes.collection.queries[0]["n_results"] == RERANK_CANDIDATES
+
+
+# E4:
+@pytest.mark.parametrize(("k", "expected"), [(1, ["gold"]), (2, ["gold", "silver"])])
+def test_ask_sources_follow_reranker_order_and_k(answering_client, fakes, k, expected):
+    texts = ["bronze", "silver", "gold"]
+    chunks = [make_chunk(i, text) for i, text in enumerate(texts)]
+    # Tre chunks i Chromas ordning.
+    # Dependencies läser fakes först när anropet görs
+    fakes.session = FakeSession(chunks)
+    fakes.collection = FakeCollection(
+        ids=[str(chunk.vector_id) for chunk in chunks], distances=[0.1, 0.2, 0.3]
+    )
+
+    with answer_agent.override(model=TestModel()):
+        response = answering_client.post(
+            "/ask", json={"question": "Which layers?", "k": k}
+        )
+
+    assert response.status_code == 200
+    sources = response.json()["sources"]
+    # Omrankarens ordning är Chromas baklänges, och k klipper listan
+    assert [source["text"] for source in sources] == expected
+    assert [source["rank"] for source in sources] == list(range(1, k + 1))
 
 
 # ========== DEL 5: API-KEY + STATUSKOD 401 ==========
