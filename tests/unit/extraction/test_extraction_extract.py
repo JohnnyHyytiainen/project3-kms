@@ -26,11 +26,18 @@
 # B3: Filen har ändrats sen ingestion -> RuntimeError, dokumentet ska stå kvar med status PENDING
 # C3: Filen GÅR inte att läsa (transient error) -> SKIPPED, dokumentet ska stå kvar med status PENDING
 # D3: Ett dokument som ENDAST är rubrik + markup -> FAILED med TEXT_BELOW_THRESHOLD. Rensningen sitter FÖRE chunkern.
+#
+# Del 4: OCR-texten för tomma PDF sidor, fill_empty_pages() i extract.py
+# A4: En tom sida med avskrift fylls, rensad med clean_text(), och får "ocr": True
+# B4: En sida med text rörs inte även när en avskrift finns för den
+# C4: En tom sida står kvar när nyckeln inte matchar eller avskriften är tom
+# D4: Avskriften når chunkern genom extract_one_document(): sidmåtten och felmeddelandet ser den
 
 import hashlib
 import uuid
 from pathlib import Path
 
+import fitz
 import pytest
 from sqlalchemy.orm import Session
 
@@ -41,6 +48,7 @@ from kms.extraction.chunker import Section
 from kms.extraction.extract import build_sections_from_markdown
 from kms.extraction.extract import make_vector_id, measure_pages
 from kms.extraction.extract import ExtractionOutcome, extract_one_document
+from kms.extraction.extract import fill_empty_pages
 
 
 # ====== Del 1: Tester för build_sections_from_markdown() logik ======
@@ -229,8 +237,14 @@ MARKUP_ONLY = (
 ).encode("utf-8")
 
 
-def add_pending_document(session: Session, content: bytes) -> Document:
+def add_pending_document(
+    session: Session,
+    content: bytes,
+    source_path: str = SOURCE_PATH,
+    source_type: str = "markdown",
+) -> Document:
     """
+    ONE PENDING document with ONE copy at source_path, committed.
     ONE PENDING markdown document with ONE copy at SOURCE_PATH, committed.
     Same shape as when ingestion writes it: the document and its first copy in the same commit.
     file_hash is the hash of content, what ingestion saw.
@@ -239,24 +253,26 @@ def add_pending_document(session: Session, content: bytes) -> Document:
     session.add(course)
     session.flush()
     document = Document(
-        filename="notes.md",
-        source_type="markdown",
+        filename=Path(source_path).name,
+        source_type=source_type,
         file_hash=hashlib.sha256(content).hexdigest(),
         status=DocumentStatus.PENDING,
     )
     document.source_files.append(
-        SourceFile(course_id=course.id, source_path=SOURCE_PATH)
+        SourceFile(course_id=course.id, source_path=source_path)
     )
     session.add(document)
     session.commit()
     return document
 
 
-def write_source_file(repos_root: Path, content: bytes) -> None:
+def write_source_file(
+    repos_root: Path, content: bytes, source_path: str = SOURCE_PATH
+) -> None:
     """
     Writes the file where the documents copy points, under repos_root.
     """
-    path = repos_root / SOURCE_PATH
+    path = repos_root / source_path
     path.parent.mkdir(parents=True)
     path.write_bytes(content)
 
@@ -267,7 +283,7 @@ def test_missing_source_file_marks_document_failed(tmp_path, session):
     document = add_pending_document(session, CONTENT)
     # Ingen fil skrivs, exemplaret pekar på en fil som inte finns
 
-    outcome = extract_one_document(document, tmp_path, session)
+    outcome = extract_one_document(document, tmp_path, session, {})
 
     assert outcome == ExtractionOutcome.FAILED
     session.rollback()
@@ -281,7 +297,7 @@ def test_changed_source_file_stops_the_run(tmp_path, session):
     write_source_file(tmp_path, CONTENT + b"Rad tillagd efter ingestion.\n")
 
     with pytest.raises(RuntimeError, match="changed on disk"):
-        extract_one_document(document, tmp_path, session)
+        extract_one_document(document, tmp_path, session, {})
 
     session.rollback()
     assert document.status == DocumentStatus.PENDING
@@ -301,7 +317,7 @@ def test_unreadable_source_file_is_skipped(tmp_path, session, monkeypatch):
         "kms.extraction.extract.compute_file_hash", raise_permission_error
     )
 
-    outcome = extract_one_document(document, tmp_path, session)
+    outcome = extract_one_document(document, tmp_path, session, {})
 
     assert outcome == ExtractionOutcome.SKIPPED
     session.rollback()
@@ -315,7 +331,7 @@ def test_markup_only_document_fails_below_threshold(tmp_path, session):
     document = add_pending_document(session, MARKUP_ONLY)
     write_source_file(tmp_path, MARKUP_ONLY)
 
-    outcome = extract_one_document(document, tmp_path, session)
+    outcome = extract_one_document(document, tmp_path, session, {})
 
     assert outcome == ExtractionOutcome.FAILED
     session.rollback()
@@ -323,3 +339,82 @@ def test_markup_only_document_fails_below_threshold(tmp_path, session):
     assert document.failure_reason == FailureReason.TEXT_BELOW_THRESHOLD
     # Tecken räknas på den RENSADE texten: "# Introduction" är 14x chars
     assert "14 chars extracted" in document.error_message
+
+
+# ====== DEL 4: OCR-texten för tomma pdf-sidor, fill_empty_pages() ======
+# =======================================================================
+FILE_HASH = "a" * 64
+
+
+# A4: Tom sida med avskrift -> texten rensas med clean_text() och sidan markeras
+def test_fill_empty_pages_fills_cleans_and_marks_an_empty_page():
+    sections = [Section(text="", source_location={"page": 1})]
+    ocr_texts = {(FILE_HASH, 1): "ssh   -   secure shell\n\n\n\nserver"}
+
+    filled = fill_empty_pages(sections, FILE_HASH, ocr_texts)
+
+    # clean_text() slår ihop blanksteg och tomrader
+    assert filled[0].text == "ssh - secure shell\n\nserver"
+    assert filled[0].source_location == {"page": 1, "ocr": True}
+
+
+# B4: Sidan har redan text -> avskriften används inte
+def test_fill_empty_pages_leaves_a_page_with_text_untouched():
+    page_text = "riktig text " * 20
+    sections = [Section(text=page_text, source_location={"page": 1})]
+    ocr_texts = {(FILE_HASH, 1): "avskrift som inte ska användas"}
+
+    filled = fill_empty_pages(sections, FILE_HASH, ocr_texts)
+
+    assert filled[0].text == page_text
+    assert filled[0].source_location == {"page": 1}
+
+
+# C4: Nyckeln är (file_hash, sida). Fel fil, fel sida eller tom avskrift -> sidan står kvar
+@pytest.mark.parametrize(
+    "ocr_texts",
+    [
+        {},  # ingen avskrift alls
+        {("b" * 64, 1): "en annan fils avskrift"},  # samma sida, annan fil
+        {(FILE_HASH, 2): "en annan sidas avskrift"},  # samma fil, annan sida
+        {(FILE_HASH, 1): ""},  # modellen hittade ingen text på sidan
+    ],
+)
+def test_fill_empty_pages_keeps_page_empty_without_matching_text(ocr_texts):
+    sections = [Section(text="", source_location={"page": 1})]
+
+    filled = fill_empty_pages(sections, FILE_HASH, ocr_texts)
+
+    assert filled[0].text == ""
+    assert filled[0].source_location == {"page": 1}
+
+
+# D4:
+# Avskriften når konsumenten. En pdf med EN sida utan text och avskriften "???":
+# 3 tecken räcker inte till en chunk, så dokumentet stannar FÖRE chunk-skrivningen (SQLite saknar chunks).
+# Utan uppslaget hade felet varit NO_TEXT_EXTRACTED och sidan tom.
+PDF_SOURCE_PATH = "python_course/slides.pdf"
+
+
+def test_transcription_reaches_page_metrics_and_chunker(tmp_path, session):
+    with fitz.open() as doc:
+        doc.new_page()
+        pdf_bytes = doc.tobytes()
+    document = add_pending_document(
+        session, pdf_bytes, source_path=PDF_SOURCE_PATH, source_type="pdf"
+    )
+    write_source_file(tmp_path, pdf_bytes, source_path=PDF_SOURCE_PATH)
+    ocr_texts = {(document.file_hash, 1): "???"}
+
+    outcome = extract_one_document(document, tmp_path, session, ocr_texts)
+
+    assert outcome == ExtractionOutcome.FAILED
+    session.rollback()
+    assert document.failure_reason == FailureReason.TEXT_BELOW_THRESHOLD
+    assert "3 chars extracted" in document.error_message
+    # (sidor, tomma, korta): sidan räknas som kort, inte som tom
+    assert (
+        document.page_count,
+        document.empty_page_count,
+        document.short_page_count,
+    ) == (1, 0, 1)
