@@ -92,6 +92,7 @@ data/silver/
 data/gold/
 data/checkpoints
 data/dbt
+data/ocr
 
 # --- Apache Spark ---
 spark-warehouse/
