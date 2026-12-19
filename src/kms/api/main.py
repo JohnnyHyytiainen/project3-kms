@@ -6,7 +6,7 @@
 Serving layer for the KMS. The FastAPI app lives here and no where else.
 GET /health: endpoint to prove that the process starts - Liveness only.
 GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
-POST /ask: endpoint for answers - Question in, the answer + its sources out. NO reranking. Requires X-API-Key
+POST /ask: endpoint for answers - Question in, the answer + its sources out. Reranked by Grunden. Requires X-API-Key
 """
 
 from collections.abc import Iterator
@@ -19,6 +19,7 @@ import logfire
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import APIKeyHeader
 from openai import OpenAI
+import httpx2
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -31,6 +32,12 @@ from kms.embedding.embed import (
     require_embedding_ready,
 )
 from kms.generation.agent import generate_answer
+from kms.retrieval.rerank import (
+    RERANK_CANDIDATES,
+    RerankedHit,
+    get_rerank_client,
+    rerank,
+)
 from kms.retrieval.search import SearchHit, search
 
 
@@ -42,6 +49,8 @@ async def lifespan(app: FastAPI):
     app.state.engine = create_engine(settings.database_url)
     logfire.instrument_sqlalchemy(engine=app.state.engine)
     app.state.openai_client = get_openai_client()
+    # RERANKERS klient med sin egen pool, en för hela processen
+    app.state.rerank_client = get_rerank_client()
     # get_collection och INTE get_or_create_collection.
     # Sökningen får ALDRIG skapa ett tomt index.
     # Saknas samlingen ska servern INTE starta alls.
@@ -53,6 +62,7 @@ async def lifespan(app: FastAPI):
     yield
     # Allt efter yield körs när servern stängs
     app.state.engine.dispose()
+    app.state.rerank_client.close()
 
 
 # ===== 2: Logfire: Slås på här och INGEN annanstans =====
@@ -88,19 +98,34 @@ def get_session(request: Request) -> Iterator[Session]:
 
 
 def get_embedding_client(request: Request) -> OpenAI:
-    """The client that embeds the question. Same model as the corpus."""
+    """
+    The client that embeds the question.
+    Same model as the corpus.
+    """
     return request.app.state.openai_client
 
 
 def get_chroma_collection(request: Request) -> Collection:
-    """The collection the search reads from. Created once in lifespan."""
+    """
+    The collection the search reads from.
+    Created once in lifespan.
+    """
     return request.app.state.collection
+
+
+def get_reranker_client(request: Request) -> httpx2.Client:
+    """
+    The client that calls Grundens Reranker model.
+    Created once in lifespan.
+    """
+    return request.app.state.rerank_client
 
 
 # Typ + depends i ett och samma namn. Samma tre ska återanvändas av /ask-endpoint senare.
 SessionDep = Annotated[Session, Depends(get_session)]
 EmbeddingClientDep = Annotated[OpenAI, Depends(get_embedding_client)]
 CollectionDep = Annotated[Collection, Depends(get_chroma_collection)]
+RerankerClientDep = Annotated[httpx2.Client, Depends(get_reranker_client)]
 # APIKeyHeader läser headern X-API-Key. Saknas den eller är tom får jag 401.
 api_key_header = APIKeyHeader(name="X-API-Key")
 
@@ -135,8 +160,7 @@ class AskRequest(BaseModel):
 class AskResponse(BaseModel):
     question: str
     answer: str
-    # Källor == träffarna ur Postgres DB och ALDRIG texten ur modellens svar
-    sources: list[SearchHit]
+    sources: list[RerankedHit]
 
 
 # HEALTH ENDPOINT
@@ -181,19 +205,23 @@ def ask_endpoint(
     session: SessionDep,
     openai_client: EmbeddingClientDep,
     collection: CollectionDep,
+    rerank_client: RerankerClientDep,
 ) -> AskResponse:
     """
-    Fetches the K nearest chunk exactly like /search and then sends the question + the hits to the answer model.
-    The sources are the hits and not text from the answer.
+    Fetches the RERANK_CANDIDATES chunks the same way as /search does,
+    collapses duplicate texts and lets the reranker choose the @K hits that reach the answer model.
+    The sources are those @K hits.
     """
-    # Använder sig av samma anrop som /search gör
-    hits = search(
+    # Max taket ur Chroma, hur många requests(kandidater) Grunden tillåter per anrop(32)
+    candidates = search(
         body.question,
-        body.k,
+        RERANK_CANDIDATES,
         session=session,
         openai_client=openai_client,
         collection=collection,
     )
+    # Reranker(omrankaren) ska bestämma ordningen, de top K första ska nå modellen
+    hits = rerank(body.question, candidates, client=rerank_client)[: body.k]
 
     # Frågan och träffarna(hits) till svarsmodellen
     answer = generate_answer(body.question, hits)

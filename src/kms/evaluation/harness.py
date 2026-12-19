@@ -4,20 +4,27 @@
 # Kommentarer: Svenska
 
 """
-The evaluation step in the project. Every question in the evaluation set goes through search(), the same function that
-/search uses and it is compared against the documents the answer is in.
+The evaluation step in the project. Every question in the evaluation set goes through search() once with
+RERANK_CANDIDATES hits, and two orders of the same hits are compared against the documents the answer is in:
+- chroma: the first MAX_K hits in ChromaDB's order, the order /search returns.
+- reranked: the first MAX_K hits after rerank(), the order /ask sends to the answer model.
 
-Two measurements, both on DOCUMENTS and NOT on text:
+Two measurements per order, both on DOCUMENTS and NOT on text:
 - Hit rate@k: The share of the questions with at least one expected document in TOP k.
 - MRR: Mean of 1 / rank of the first expected document, 0 when none came up.
 
 K counts CHUNKS and not documents. One document can take one or more places in top k.
+A reranked hit counts for its own document and for every document it carries as a copy.
+
+The time of every rerank() call is summarized after the measurements.
 
 A question with an empty expected_sources has no answer in the corpus.
 Those questions are listed separately and are outside both measurements.
 """
 
+import statistics
 import sys
+import time
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
@@ -32,6 +39,12 @@ from kms.embedding.embed import (
     require_embedding_ready,
 )
 from kms.ingestion.ingest import load_known_paths
+from kms.retrieval.rerank import (
+    RERANK_CANDIDATES,
+    RerankedHit,
+    get_rerank_client,
+    rerank,
+)
 from kms.retrieval.search import SearchHit, search
 
 # Körs direkt ifrån root som rebuild och reconcile scripten
@@ -122,9 +135,16 @@ def expected_documents(
 # ========== 4: EN fråga ==========
 # Funktion för att ranka min FÖRSTA hit
 def first_hit_rank(hits: list[SearchHit], expected: set[int]) -> int | None:
-    """Rank of the first hits whose document IS expected. None = Nothing in top K."""
+    """
+    Rank of the first hit whose document, or one of its copies, IS expected. None = Nothing in top K.
+    """
     for hit in hits:
-        if hit.document_id in expected:
+        documents = {hit.document_id}
+        # En omrankad träff bär de andra dokumenten med samma text som kopior.
+        # Texten når modellen en gång, och den gäller för alla dokumenten
+        if isinstance(hit, RerankedHit):
+            documents |= {copy.document_id for copy in hit.copies}
+        if documents & expected:
             return hit.rank
     return None
 
@@ -144,45 +164,95 @@ def summarize_hits(ranks: list[int | None]) -> dict[str, float]:
     return scores
 
 
+# ========== 5B: Omrankarens tid ==========
+# Funktion för tiden per anrop till Grunden
+def summarize_seconds(seconds: list[float]) -> dict[str, float]:
+    """Mean, median and max of the rerank() calls, in seconds."""
+    return {
+        "mean": statistics.mean(seconds),
+        "median": statistics.median(seconds),
+        "max": max(seconds),
+    }
+
+
 # ========== 6: Körningen av allting ==========
 # Funktion för att köra allting
-def run_eval(filename: str) -> dict[str, float]:
-    """Runs every pair in eval/<FILENAME> through search() and prints out result."""
+def run_eval(filename: str) -> dict[str, dict[str, float]]:
+    """
+    Runs every pair in eval/<FILENAME> through search() and rerank(), prints both orders side by side
+    and returns their scores.
+    """
     pairs = load_pairs(EVAL_DIR / filename)
     with_answer, without_answer = split_by_answer(pairs)
 
     # Samma motor som lifespan i kms.api.main: samma modell, samma samling
     engine = create_engine(settings.database_url)
     openai_client = get_openai_client()
+    rerank_client = get_rerank_client()
     collection = get_chroma_client().get_collection(
         COLLECTION_NAME, embedding_function=None
     )
     # Fel nyckel eller fel dimensioner stoppas här, innan den ens når första frågan
     require_embedding_ready(openai_client)
 
-    ranks: list[int | None] = []
+    chroma_ranks: list[int | None] = []
+    reranked_ranks: list[int | None] = []
+    seconds: list[float] = []
     # EN session för både översättning OCH sökning - Samma databasläge
     with Session(engine) as session:
         expected_by_id = expected_documents(session, pairs)
         for pair in with_answer:
-            hits = search(
+            # Taket ur Chroma, samma kandidater som /ask hämtar.
+            # Båda ordningarna räknas ur SAMMA träffar
+            candidates = search(
                 pair.question,
-                MAX_K,
+                RERANK_CANDIDATES,
                 session=session,
                 openai_client=openai_client,
                 collection=collection,
             )
-            rank = first_hit_rank(hits, expected_by_id[pair.id])
-            ranks.append(rank)
-            # "-" innebär att inget förväntat dokument kom upp i topp MAX_k
-            shown = rank if rank is not None else "-"
-            print(f"{pair.id} rank {shown:>2} {pair.question}")
-    engine.dispose()
+            started = time.perf_counter()
+            reranked = rerank(pair.question, candidates, client=rerank_client)
+            seconds.append(time.perf_counter() - started)
 
-    scores = summarize_hits(ranks)
-    print(f"\n{filename}: {len(with_answer)} questions with answer")
-    for name, value in scores.items():
-        print(f"  {name:<14} {value:.2f}")
+            # Bara de MAX_K första räknas. En träff på plats 20 får aldrig nå mrr@10
+            expected = expected_by_id[pair.id]
+            chroma_rank = first_hit_rank(candidates[:MAX_K], expected)
+            reranked_rank = first_hit_rank(reranked[:MAX_K], expected)
+            chroma_ranks.append(chroma_rank)
+            reranked_ranks.append(reranked_rank)
+            # "-" innebär att inget förväntat dokument kom upp i topp MAX_k
+            shown_chroma = chroma_rank if chroma_rank is not None else "-"
+            shown_reranked = reranked_rank if reranked_rank is not None else "-"
+            # flush: genom tee syns varje rad direkt
+            print(
+                f"{pair.id} chroma {shown_chroma:>2} reranked {shown_reranked:>2} "
+                f"{pair.question}",
+                flush=True,
+            )
+    engine.dispose()
+    rerank_client.close()
+
+    scores = {
+        "chroma": summarize_hits(chroma_ranks),
+        "reranked": summarize_hits(reranked_ranks),
+    }
+    print(
+        f"\n{filename}: {len(with_answer)} questions with answer, "
+        f"{RERANK_CANDIDATES} candidates"
+    )
+    print(f"  {'':<14} {'chroma':>8} {'reranked':>8}")
+    for name in scores["chroma"]:
+        print(
+            f"  {name:<14} {scores['chroma'][name]:>8.2f} "
+            f"{scores['reranked'][name]:>8.2f}"
+        )
+
+    timing = summarize_seconds(seconds)
+    print(
+        f"\nrerank: {len(seconds)} calls, mean {timing['mean']:.2f} s, "
+        f"median {timing['median']:.2f} s, max {timing['max']:.2f} s"
+    )
 
     # Frågorna utan svar listas separat
     if without_answer:

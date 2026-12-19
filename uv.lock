@@ -1224,6 +1224,7 @@ dependencies = [
     { name = "alembic" },
     { name = "chromadb-client" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "logfire", extra = ["fastapi", "httpx", "sqlalchemy"] },
     { name = "openai" },
     { name = "psycopg", extra = ["binary"] },
@@ -1237,7 +1238,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx2" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -1247,6 +1247,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.18.5" },
     { name = "chromadb-client", specifier = "==1.5.9" },
     { name = "fastapi", specifier = ">=0.162.0" },
+    { name = "httpx2", specifier = ">=2.13.1" },
     { name = "logfire", extras = ["fastapi", "httpx", "sqlalchemy"], specifier = ">=5.6.0" },
     { name = "openai", specifier = ">=3.28.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.4" },
@@ -1260,7 +1261,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = ">=0.15.20" },
 ]

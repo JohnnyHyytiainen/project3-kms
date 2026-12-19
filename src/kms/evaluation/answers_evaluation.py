@@ -5,7 +5,7 @@
 
 """
 Runs every question in the evaluation set through the same path as POST /ask:
-search() with k=5, then generate_answer().
+search() with RERANK_CANDIDATES, rerank() and the top ASK_K hits, then generate_answer().
 Prints one block per question with the sources the model got and its answer,
 for manual inspection and grading.
 
@@ -44,6 +44,7 @@ from kms.evaluation.harness import (
     split_by_answer,
 )
 from kms.generation.agent import generate_answer
+from kms.retrieval.rerank import RERANK_CANDIDATES, get_rerank_client, rerank
 from kms.retrieval.search import SearchHit, search
 
 ASK_K = 5
@@ -100,6 +101,7 @@ def run_answers(filename: str) -> None:
 
     engine = create_engine(settings.database_url)
     openai_client = get_openai_client()
+    rerank_client = get_rerank_client()
     collection = get_chroma_client().get_collection(
         COLLECTION_NAME, embedding_function=None
     )
@@ -110,13 +112,15 @@ def run_answers(filename: str) -> None:
         # Bara frågorna med svar har förväntade dokument att slå upp
         expected_by_id = expected_documents(session, with_answer)
         for pair in with_answer:
-            hits = search(
+            # Samma väg som /ask: taket ur Chroma, omrankaren väljer de ASK_K första
+            candidates = search(
                 pair.question,
-                ASK_K,
+                RERANK_CANDIDATES,
                 session=session,
                 openai_client=openai_client,
                 collection=collection,
             )
+            hits = rerank(pair.question, candidates, client=rerank_client)[:ASK_K]
             rank = first_hit_rank(hits, expected_by_id[pair.id])
             if rank is not None:
                 reached += 1
@@ -128,21 +132,23 @@ def run_answers(filename: str) -> None:
             )
             print(text, flush=True)
 
-        # Frågorna utan svar tar samma väg som /ask och får ingen rank
         for pair in without_answer:
-            hits = search(
+            # Samma väg som /ask: taket ur Chroma, omrankaren väljer de ASK_K första
+            candidates = search(
                 pair.question,
-                ASK_K,
+                RERANK_CANDIDATES,
                 session=session,
                 openai_client=openai_client,
                 collection=collection,
             )
+            hits = rerank(pair.question, candidates, client=rerank_client)[:ASK_K]
             answer = generate_answer(pair.question, hits)
             text = format_answer(
                 pair.id, pair.question, hits, None, answer, has_answer=False
             )
             print(text, flush=True)
     engine.dispose()
+    rerank_client.close()
 
     print(SEPARATOR)
     print(
