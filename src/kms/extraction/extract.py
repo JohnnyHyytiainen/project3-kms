@@ -22,6 +22,7 @@ from kms.config import settings
 from kms.db.models import Chunk, Document, DocumentStatus, FailureReason
 from kms.extraction.chunker import MIN_CHUNK_SIZE, Section, chunk_document
 from kms.extraction.cleaning import clean_text
+from kms.extraction.ocr import load_ocr_texts
 from kms.extraction.pdf_extractor import PdfExtractionError, extract_pages
 from kms.hashing import compute_file_hash
 
@@ -244,11 +245,41 @@ def measure_pages(sections: list[Section]) -> tuple[int, int, int]:
     return len(lengths), empty, short
 
 
-# --- 8: Funktion för att extrahera ETT dokument ---
+# --- 8: Funktion för OCR-text på tomma sidor (Endast PDFer) ---
+def fill_empty_pages(
+    sections: list[Section], file_hash: str, ocr_texts: dict[tuple[str, int], str]
+) -> list[Section]:
+    """
+    Gives every empty PDF page its saved transcription, cleaned with clean_text().
+
+    Runs AFTER the cleaning, so empty means the same as in measure_pages():
+    zero characters after clean_text(). The lookup key is (file_hash, page),
+    the same key the OCR step writes.
+
+    A filled page gets "ocr": True in source_location, and every chunk from it carries
+    the marker. A page without a transcription, or with an empty one, stays as it is.
+    """
+    filled = []
+    for section in sections:
+        ocr_text = ocr_texts.get((file_hash, section.source_location["page"]))
+        if section.text.strip() or not ocr_text:
+            filled.append(section)
+            continue
+        filled.append(
+            Section(
+                text=clean_text(ocr_text),
+                source_location={**section.source_location, "ocr": True},
+            )
+        )
+    return filled
+
+
+# --- 9: Funktion för att extrahera ETT dokument ---
 def extract_one_document(
     document: Document,
     repos_root: Path,
     session: Session,
+    ocr_texts: dict[tuple[str, int], str],
 ) -> ExtractionOutcome:
     """
     Only ONE document is processed.
@@ -261,6 +292,9 @@ def extract_one_document(
     and checked against documents.file_hash BEFORE anything is extracted.
     Missing file: FAILED (SOURCE_MISSING). Other read error: SKIPPED.
     Different hash: RuntimeError, the whole run stops loud.
+
+    ocr_text is loaded ONCE by run_extraction().
+    Empty PDF pages get their saved transcription from it BEFORE the page metrics and the chunker.
     """
     # KeyError här betyder att frågan längst ner hämtade en filtyp som inte finns i registret
     # KeyError innebär alltså ett fel i koden här och inte i ett dokument.
@@ -321,10 +355,13 @@ def extract_one_document(
         for section in sections
     ]
 
-    # --- Sidmått: Bara PDF, ska mötas FÖRE noll-chunk-koll ---
-    # PDF som blir FAILED (bilder) ska få sina sidor räknade, _mark_failed committar
+    # --- OCR och sidmått: Bara PDF, FÖRE noll-chunk-koll ---
+    # Tomma sidor får sin sparade avskrift först, så att sidmåtten och chunkern ser samma text.
+    # En sida med avskrift räknas alltså inte som tom.
+    # PDF som blir FAILED (bilder utan avskrift) ska få sina sidor räknade, _mark_failed committar
     # den tillsammans med status
     if document.source_type == "pdf":
+        sections = fill_empty_pages(sections, document.file_hash, ocr_texts)
         page_count, empty_pages, short_pages = measure_pages(sections)
         document.page_count = page_count
         document.empty_page_count = empty_pages
@@ -384,7 +421,7 @@ def extract_one_document(
     return ExtractionOutcome.EXTRACTED
 
 
-# --- 9: Funktion som fungerar som min ORKESTRERING ---
+# --- 10: Funktion som fungerar som min ORKESTRERING ---
 def run_extraction() -> None:
     """
     Sets up the connection, ITERATES over every PENDING document then prints a summary in terminal.
@@ -396,6 +433,11 @@ def run_extraction() -> None:
     engine = create_engine(settings.database_url)
 
     counts = {outcome: 0 for outcome in ExtractionOutcome}
+
+    # Avskrifterna läses EN gång, samma tanke som minnet i run_ingestion():
+    # hämta en gång, slå upp i loopen.
+    ocr_texts = load_ocr_texts()
+    print(f"Loaded {len(ocr_texts)} OCR transcriptions")
 
     # expire_on_commit=False: dokumenten och exemplaren hämtas EN gång och används efter varje commit.
     # Med standardvärdet True blir alla laddade objekt inaktuella vid varje commit,
@@ -430,7 +472,7 @@ def run_extraction() -> None:
 
         for document in documents:
             outcome = extract_one_document(
-                document, settings.COURSE_REPOS_ROOT, session
+                document, settings.COURSE_REPOS_ROOT, session, ocr_texts
             )
             counts[outcome] += 1
 
