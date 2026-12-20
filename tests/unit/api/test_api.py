@@ -31,6 +31,11 @@
 # Del 5: API key + status code 401.
 # A5: saknar, fel och inget ASCII format, nyckeln ger 401 på /search+ask endpoint, request når aldrig ens fram till ChromaDB
 # B5: /health-endpoint är öppen och ska svara utan behov av nyckel.
+#
+# Del 6: Kurserna
+# A6: /courses ska lämnar ut kurserna ur beroendet i samma ordning
+# B6: Okänd kurs ska ge statuskod 422 på /search-endpoint och /ask-endpoint, felet namnger kursen och query ska aldrig nå Chroma
+# C6: Kända ska nå Chroma som filter genom /search och /ask endpoint.
 
 import json
 from types import SimpleNamespace
@@ -43,6 +48,7 @@ import httpx2
 from kms.api.main import (
     app,
     get_chroma_collection,
+    get_course_tags,
     get_embedding_client,
     get_reranker_client,
     get_session,
@@ -88,6 +94,7 @@ def client():
     app.dependency_overrides[get_embedding_client] = unused_dependency
     app.dependency_overrides[get_chroma_collection] = unused_dependency
     app.dependency_overrides[get_reranker_client] = unused_dependency
+    app.dependency_overrides[get_course_tags] = unused_dependency
     yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
@@ -104,6 +111,8 @@ def fakes():
         session=FakeSession([chunk]),
         openai_client=FakeClient(),
         collection=FakeCollection(ids=[str(chunk.vector_id)], distances=[0.12]),
+        # Kurser som get_course_tags lämnar ut, sorterade
+        course_tags=["ai_ops", "python", "sql_analytics"],
         # MockTransport används istället för riktiga requests mot ett API.
         rerank_client=httpx2.Client(
             base_url="http://rerank.test",
@@ -122,6 +131,7 @@ def answering_client(fakes):
     app.dependency_overrides[get_embedding_client] = lambda: fakes.openai_client
     app.dependency_overrides[get_chroma_collection] = lambda: fakes.collection
     app.dependency_overrides[get_reranker_client] = lambda: fakes.rerank_client
+    app.dependency_overrides[get_course_tags] = lambda: fakes.course_tags
     yield TestClient(app, headers=AUTH_HEADERS)
     app.dependency_overrides.clear()
 
@@ -351,14 +361,15 @@ def test_ask_sources_follow_reranker_order_and_k(answering_client, fakes, k, exp
 # ========== DEL 5: API-KEY + STATUSKOD 401 ==========
 #
 # A5:
-# Ett anrop per endpoint som anropar modellen, samma form som klienten skickar det
+# Ett anrop per endpoint som kräver nyckeln, samma form som klienten skickar det
 LOCKED_REQUESTS = {
     "search": ("GET", "/search", {"params": {"q": "silver layer"}}),
     "ask": ("POST", "/ask", {"json": {"question": "What is silver?"}}),
+    "courses": ("GET", "/courses", {}),
 }
 
 
-@pytest.mark.parametrize("endpoint", ["search", "ask"])
+@pytest.mark.parametrize("endpoint", list(LOCKED_REQUESTS))
 # bytes: klienten vägrar en str utanför ASCII tecken
 @pytest.mark.parametrize(
     "key", [None, "wrong-key", b"\xe5\xe4\xf6"], ids=["missing", "wrong", "non_ascii"]
@@ -390,3 +401,82 @@ def test_health_needs_no_key():
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
+
+
+# ========== DEL 6: KURSERNA ==========
+#
+# A6:
+def test_courses_returns_the_course_tags(answering_client, fakes):
+    response = answering_client.get("/courses")
+
+    assert response.status_code == 200
+    assert response.json() == {"courses": fakes.course_tags}
+
+
+# B6:
+# Samma unknown kurs i båda formerna som klienten skickar
+UNKNOWN_COURSE_REQUESTS = {
+    "search": (
+        "GET",
+        "/search",
+        {"params": {"q": "silver layer", "courses": ["python", "no_such_course"]}},
+    ),
+    "ask": (
+        "POST",
+        "/ask",
+        {
+            "json": {
+                "question": "What is silver?",
+                "courses": ["python", "no_such_course"],
+            }
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("endpoint", list(UNKNOWN_COURSE_REQUESTS))
+def test_unknown_course_returns_422_and_never_reaches_chroma(
+    answering_client, fakes, endpoint
+):
+    method, path, kwargs = UNKNOWN_COURSE_REQUESTS[endpoint]
+    response = answering_client.request(method, path, **kwargs)
+
+    assert response.status_code == 422
+    # Felet ska namnge den okända kursen och BARA den
+    assert response.json()["detail"] == "Unknown courses: no_such_course"
+    assert fakes.collection.queries == []
+
+
+# C6:
+# Två värden, inget av standardvärdet ska ge None
+@pytest.mark.parametrize(
+    ("courses", "expected_where"),
+    [
+        (["ai_ops"], {"courses": {"$contains": "ai_ops"}}),
+        (
+            ["python", "sql_analytics"],
+            {
+                "$or": [
+                    {"courses": {"$contains": "python"}},
+                    {"courses": {"$contains": "sql_analytics"}},
+                ]
+            },
+        ),
+    ],
+)
+def test_search_and_ask_send_known_courses_to_chroma(
+    answering_client, fakes, courses, expected_where
+):
+    # /search, listan i adressen, en courses= per kurs
+    answering_client.get("/search", params={"q": "silver layer", "courses": courses})
+    # /ask, listan i bodyn
+    with answer_agent.override(model=TestModel()):
+        answering_client.post(
+            "/ask", json={"question": "What is silver?", "courses": courses}
+        )
+
+    # En fråga per endpoint mot Chroma, båda med filtret
+    assert [query["where"] for query in fakes.collection.queries] == [
+        expected_where,
+        expected_where,
+    ]

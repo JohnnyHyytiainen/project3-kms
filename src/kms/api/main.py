@@ -5,6 +5,7 @@
 """
 Serving layer for the KMS. The FastAPI app lives here and no where else.
 GET /health: endpoint to prove that the process starts - Liveness only.
+GET /courses: endpoint for the course list - Every course tag in Postgres, sorted. Requires X-API-Key
 GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
 POST /ask: endpoint for answers - Question in, the answer + its sources out. Reranked by Grunden. Requires X-API-Key
 """
@@ -21,10 +22,11 @@ from fastapi.security import APIKeyHeader
 from openai import OpenAI
 import httpx2
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from kms.config import settings
+from kms.db.models import Course
 from kms.embedding.constants import COLLECTION_NAME
 from kms.embedding.embed import (
     get_chroma_client,
@@ -130,6 +132,32 @@ RerankerClientDep = Annotated[httpx2.Client, Depends(get_reranker_client)]
 api_key_header = APIKeyHeader(name="X-API-Key")
 
 
+def get_course_tags(session: SessionDep) -> list[str]:
+    """
+    Every course tag in Postgres, sorted.
+    All the courses a search can be limited to.
+    """
+    return list(
+        session.execute(select(Course.course_tag).order_by(Course.course_tag)).scalars()
+    )
+
+
+CourseTagsDep = Annotated[list[str], Depends(get_course_tags)]
+
+
+def require_known_courses(courses: list[str] | None, known: list[str]) -> None:
+    """
+    Stops the request with code 422 when a chosen course isnt in Postgres.
+    Returns nothing.
+    """
+    # Mängd skillnad, de valda kurserna som saknas bland de kända sorteras för ett stabilt felmeddelande
+    unknown = sorted(set(courses or []) - set(known))
+    if unknown:
+        raise HTTPException(
+            status_code=422, detail=f"Unknown courses: {', '.join(unknown)}"
+        )
+
+
 def require_api_key(api_key: Annotated[str, Depends(api_key_header)]) -> None:
     """
     Stops the request with 401 unless X-API-Key matches KMS_API_KEY. Returns nothing.
@@ -151,10 +179,18 @@ class SearchResponse(BaseModel):
     hits: list[SearchHit]
 
 
+class CoursesResponse(BaseModel):
+    courses: list[str]
+
+
 # Body till /ask-endpointen. Samma gränser som q och k i /search
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, description="The question")
     k: int = Field(default=5, ge=1, le=20, description="The number of sources")
+    courses: list[str] | None = Field(
+        default=None,
+        description="Limit the search to these courses. None searches EVERY course",
+    )
 
 
 class AskResponse(BaseModel):
@@ -173,6 +209,15 @@ def health_endpoint() -> dict[str, str]:
     return {"status": "ok"}
 
 
+# COURSES ENDPOINT
+@app.get("/courses", dependencies=[Depends(require_api_key)])
+def courses_endpoint(course_tags: CourseTagsDep) -> CoursesResponse:
+    """
+    Lists every course tag existing in Postgres and sorts them. The page fills its course picker from here.
+    """
+    return CoursesResponse(courses=course_tags)
+
+
 # SEARCH ENDPOINT
 @app.get("/search", dependencies=[Depends(require_api_key)])
 def search_endpoint(
@@ -180,19 +225,29 @@ def search_endpoint(
     session: SessionDep,
     openai_client: EmbeddingClientDep,
     collection: CollectionDep,
-    # k är sist: en parameter med standardvärde måste stå efter dem utan
+    known_courses: CourseTagsDep,
+    # k och courses är sist: en parameter med standardvärde måste stå efter dem utan
     k: Annotated[int, Query(ge=1, le=20, description="Number of sources")] = 5,
+    # En lista i adressen kräver Query: ?courses=python&courses=sql_analytics
+    courses: Annotated[
+        list[str] | None,
+        Query(
+            description="Limit the search to these courses. None searches every course"
+        ),
+    ] = None,
 ) -> SearchResponse:
     """
     Embeds the question using bge-m3, fetches the K nearest chunks from ChromaDB and their text,
     document, course and source_location from Postgres.
     """
+    require_known_courses(courses, known_courses)
     hits = search(
         q,
         k,
         session=session,
         openai_client=openai_client,
         collection=collection,
+        courses=courses,
     )
     return SearchResponse(question=q, hits=hits)
 
@@ -206,12 +261,14 @@ def ask_endpoint(
     openai_client: EmbeddingClientDep,
     collection: CollectionDep,
     rerank_client: RerankerClientDep,
+    known_courses: CourseTagsDep,
 ) -> AskResponse:
     """
     Fetches the RERANK_CANDIDATES chunks the same way as /search does,
     collapses duplicate texts and lets the reranker choose the @K hits that reach the answer model.
     The sources are those @K hits.
     """
+    require_known_courses(body.courses, known_courses)
     # Max taket ur Chroma, hur många requests(kandidater) Grunden tillåter per anrop(32)
     candidates = search(
         body.question,
@@ -219,6 +276,7 @@ def ask_endpoint(
         session=session,
         openai_client=openai_client,
         collection=collection,
+        courses=body.courses,
     )
     # Reranker(omrankaren) ska bestämma ordningen, de top K första ska nå modellen
     hits = rerank(body.question, candidates, client=rerank_client)[: body.k]
