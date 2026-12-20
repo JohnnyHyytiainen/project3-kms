@@ -35,7 +35,27 @@ class SearchHit(BaseModel):
     source_location: dict | None  # sidor för PDF, rad för .md, tid för transcript
 
 
-# ===== 2: Sökningen =====
+# ===== 2: Kursfilter =====
+def build_course_filter(courses: list[str] | None) -> dict | None:
+    """
+    Builds ChromaDBs where filter for chosen courses.
+    No courses gives No filter, the search covers every course.
+
+    Courses is a list in Chromas metadata,
+    $contains matches a value inside of that list.
+    $or takes at least TWO conditions, this way a single course can stand alone.
+    """
+    # Tom list eller None. Ingen begränsning och samma sökning som FÖRE filtret.
+    if not courses:
+        return None
+    # EN kurs - Villkoret står ensamt, $or kräver MINST två villkor
+    if len(courses) == 1:
+        return {"courses": {"$contains": courses[0]}}
+    # FLERA kurser, chunken behöver bara finnas i EN av kurserna
+    return {"$or": [{"courses": {"$contains": course}} for course in courses]}
+
+
+# ===== 3: Sökningen =====
 def search(
     question: str,
     k: int,
@@ -43,10 +63,12 @@ def search(
     session: Session,
     openai_client: OpenAI,
     collection: Collection,
+    courses: list[str] | None = None,
 ) -> list[SearchHit]:
     """
     Embeds the question and fetches the K nearest vectors from Chroma and looks up their chunk rows in PSQL.
-    Returns hits in Chromas order.
+    Returns hits in Chromas order,
+    courses will limit the search to chunks from those courses while None searches every course.
 
     Fails LOUDLY if a vector has no chunk row:
     The index is out of sync and every answer after that COULD point at the wrong source.
@@ -59,6 +81,8 @@ def search(
     result = collection.query(
         query_embeddings=[query_vector],
         n_results=k,
+        # Filter sitter i Chroma frågan. K närmaste väljd ut bland de valda kursernas chunks
+        where=build_course_filter(courses),
         include=["distances"],
     )
     # [0]: en fråga in ger en lista med svar PER fråga
