@@ -73,15 +73,27 @@ def test_build_client_sets_the_timeout(timeout):
 
 
 @pytest.mark.parametrize(
-    ("question", "k"), [("what is a chunk?", 3), ("vad är RAG?", 12)]
+    ("question", "k", "courses"),
+    [("what is a CTE?", 3, ["sql"]), ("vad är RAG?", 12, ["aiops", "linux"])],
 )
-def test_ask_posts_question_and_k_to_ask(question, k):
+def test_ask_posts_question_k_and_courses_to_ask(question, k, courses):
     fake = FakeApi(body=ANSWER)
-    ask(make_client(fake), question, k)
+    ask(make_client(fake), question, k, courses)
     request = fake.requests[0]
     assert request.method == "POST"
     assert request.url.path == "/ask"
-    assert json.loads(request.content) == {"question": question, "k": k}
+    assert json.loads(request.content) == {
+        "question": question,
+        "k": k,
+        "courses": courses,
+    }
+
+
+def test_ask_without_courses_sends_null():
+    # Standardvärdet None blir null i body, och API't ska då automatiskt söka i ALLA kurser
+    fake = FakeApi(body=ANSWER)
+    ask(make_client(fake), "q", 5)
+    assert json.loads(fake.requests[0].content)["courses"] is None
 
 
 # ===== 3: Ett svar kom, statuskoden avgör =====

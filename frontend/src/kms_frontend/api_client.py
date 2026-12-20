@@ -48,15 +48,25 @@ def build_client(
 
 
 # --- 2: En request, fyra steg ---
-def ask(client: httpx.Client, question: str, k: int) -> dict[str, Any]:
+def ask(
+    client: httpx.Client,
+    question: str,
+    k: int,
+    courses: list[str] | None = None,
+) -> dict[str, Any]:
     """
     Sends user query to POST /ask endpoint and returns the answers + sources.
+    courses limits the search to those corses, None searches EVERY course.
+
     Raise API error with a msg for the user if no usable answer is returned.
     """
     try:
-        response = client.post("/ask", json={"question": question, "k": k})
+        # courses=None blir till null i JSON, null i JSON == API't söker i ALLA kurser
+        response = client.post(
+            "/ask", json={"question": question, "k": k, "courses": courses}
+        )
     # Inge svar att ge == ingen statuskod som går att läsa.
-    # därför nested nester errors lol
+    # därför nested nested errors lol
     except httpx.TimeoutException as exc:
         logger.warning("POST /ask has timed out: %s", exc)
         raise ApiError("Answer took too long. Try again.") from exc
