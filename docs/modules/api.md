@@ -1,12 +1,12 @@
 # API
 
-The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has three endpoints, creates its clients once when the server starts, and protects every endpoint that calls a model with an API key.
+The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has four endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, the request and response models, and the three endpoints |
+| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, and the four endpoints |
 | `src/kms/config.py` | `Settings`, read from `.env` with pydantic-settings, and the one instance `settings` that every module imports. `database_url` builds the Postgres address in one place |
 
 ## Endpoints
@@ -14,8 +14,11 @@ The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py
 | Endpoint | Key | Input | Output |
 |---|---|---|---|
 | `GET /health` | no | Nothing | `{"status": "ok"}` when the process answers. It says nothing about Postgres, ChromaDB or Grunden.ai |
-| `GET /search` | yes | `q`, the question, and `k`, 1 to 20, default 5 | `question` and `hits`: the `k` nearest chunks in ChromaDB's order |
-| `POST /ask` | yes | JSON body with `question` and `k`, 1 to 20, default 5 | `question`, `answer` and `sources`: the `k` hits that reached the answer model, after reranking |
+| `GET /courses` | yes | Nothing | `courses`: every course tag in Postgres, sorted |
+| `GET /search` | yes | `q`, the question, `k`, 1 to 20, default 5, and `courses`, optional, repeated once per course | `question` and `hits`: the `k` nearest chunks in ChromaDB's order |
+| `POST /ask` | yes | JSON body with `question`, `k`, 1 to 20, default 5, and `courses`, an optional list | `question`, `answer` and `sources`: the `k` hits that reached the answer model, after reranking |
+
+Without `courses`, `/search` and `/ask` search every course. A course that is not in Postgres gives 422, and the message names it.
 
 Interactive docs are on `/docs`. Examples with `curl` are in [commands.md](../commands.md#5-api).
 
@@ -24,7 +27,8 @@ Interactive docs are on `/docs`. Examples with `curl` are in [commands.md](../co
 ```
 POST /ask with X-API-Key
   -> require_api_key(): compared with KMS_API_KEY, otherwise 401
-  -> search(): 32 candidates from ChromaDB and Postgres
+  -> require_known_courses(): every chosen course is in Postgres, otherwise 422
+  -> search(): 32 candidates from ChromaDB and Postgres, within the chosen courses
   -> rerank(): the first k after reranking
   -> generate_answer(): one call to the answer model
   -> AskResponse: question, answer, sources
@@ -63,4 +67,5 @@ In the container, `uvicorn` serves the app on port 8000. See [commands.md](../co
 - **The collection is opened with `get_collection`.** A search must never create an empty index, so a missing collection stops the server at startup.
 - **Endpoints receive their session and clients through `Depends`.** Tests swap them with `app.dependency_overrides` and run every endpoint with no Postgres, ChromaDB or network.
 - **`/search` returns ChromaDB's order, `/ask` reranks.** `/search` shows what the vector search finds on its own.
+- **A chosen course is checked against Postgres.** `get_course_tags()` is a dependency like the session, so tests swap it with `app.dependency_overrides`. An unknown course stops the request before any call to ChromaDB or Grunden.ai.
 - **One API key for the whole API.** The KMS is one service with one kind of user, so a key in a header covers it. Per-user keys are a known limitation, see [db](db.md#known-limitations).
