@@ -180,8 +180,7 @@ def get_chroma_client() -> ClientAPI:
 def run_embedding() -> None:
     """
     Wires things up and ITERATES over every EXTRACTED document then prints a summary.
-    Same shape as run_extraction(), so it becomes an Airflow task in v5,
-    without needing a complete rewrite.
+    Same shape as run_extraction(): runs as a module or as a step in tools/rebuild.py.
     """
     engine = create_engine(settings.database_url)
     openai_client = get_openai_client()

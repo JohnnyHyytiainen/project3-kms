@@ -6,7 +6,7 @@
 # course_mapping.py - Vilken kurs en fil hör till
 # hashing.py - Innehållets identitet, delas med extraction.
 # db/models.py, vad som sparas i PostgreSQL
-# if __name__.... samma kod fungerar som vanliga script nu och som AIRFLOW task i MVP  V5
+# Körs som modul: uv run python -m kms.ingestion.ingest, och som ett steg i tools/rebuild.py
 
 
 import enum
@@ -27,7 +27,6 @@ from kms.hashing import compute_file_hash
 from kms.ingestion.course_mapping import (
     get_course_tag,
     get_mirror_course_tag,
-    get_transcript_course_tag,
 )
 
 # 1a) Filtret, Endast dom här filerna
@@ -77,7 +76,7 @@ def walk_source_files(repos_root: Path) -> Iterator[Path]:
     It applies the same 'stream, dont load everything concept as compute_file_hash in hashing.py,
     but at the file level rather than the byte level, which becomes relevant the day repos_for_data grows in size.
 
-    The .git exclusion uses the exact same logic already demonstrated in counting_script.py reused, not reinvented.
+    Every path with a .git folder in it is skipped.
     """
     for path in repos_root.rglob("*"):
         if not path.is_file():
@@ -126,9 +125,9 @@ def build_file_record(file_path: Path, repos_root: Path) -> DiscoveredFile:
 
     A "cheap" and easy way to test in isolation (a dummy path suffices no real files are needed).
 
-    NOTE: get_course_tag/get_mirror_course_tag/get_transcript_course_tag may
-    raise a KeyError here.
-    It is NOT caught in this function, nor should it be caught in a broad
+    NOTE: get_course_tag/get_mirror_course_tag may raise a KeyError here,
+    and a transcript outside COMPLETE_COURSE_TRANSCRIPTS/ raises a ValueError.
+    Neither is caught in this function, nor should it be caught in a broad
     try/except block around an individual file, an unknown repo name should
     stop the ENTIRE run, not be silently skipped.
     """
@@ -137,23 +136,23 @@ def build_file_record(file_path: Path, repos_root: Path) -> DiscoveredFile:
     relative_to_root = file_path.relative_to(repos_root)
     repo_name = relative_to_root.parts[0]
 
-    # Slår upp kursens tag via min explicita mapping (course_mapping.py)
-    # Failar HÖGT om den INTE finns.
-    repo_course_tag = get_course_tag(repo_name)
-
-    # Specialhantering för just YT-transcripts semantiska tag
-    # Finkornig, semantiskt korrekt tag PER fil.
+    # Transcripts: spegelmappen bär kursen, en tag PER fil.
+    # Spegelmappar: COMPLETE_COURSE_TRANSCRIPTS/repo_DONE/lektion/fil.md
+    # parts[1] är undermappen, parts[2] är spegelmappen som bär kursen
     if repo_name == "youtube_transcripts":
-        # Spegelmappar: COMPLETE_COURSE_TRANSCRIPTS/repo_done/lektion/fil.md
-        # parts[1] är undermappen, parts[2] är spegelmappen som bär kursen
-        if relative_to_root.parts[1] == MIRROR_TRANSCRIPTS_DIR:
-            course_tag = get_mirror_course_tag(relative_to_root.parts[2])
-        else:
-            # Platta transcripts/: filnamnet är enda nyckeln (53 rader i dicten)
-            course_tag = get_transcript_course_tag(file_path.name)
+        # Ett transcript utanför spegelmapparna har ingen kurs. Failar HÖGT.
+        if relative_to_root.parts[1] != MIRROR_TRANSCRIPTS_DIR:
+            raise ValueError(
+                f"Transcript '{relative_to_root.as_posix()}' is outside "
+                f"{MIRROR_TRANSCRIPTS_DIR}/ - move it into its course's mirror folder "
+                f"before ingestion can continue"
+            )
+        course_tag = get_mirror_course_tag(relative_to_root.parts[2])
         source_type = "transcript"
     else:
-        course_tag = repo_course_tag
+        # Slår upp kursens tag via min explicita mapping (course_mapping.py)
+        # Failar HÖGT om den INTE finns.
+        course_tag = get_course_tag(repo_name)
         source_type = "pdf" if file_path.suffix.lower() == ".pdf" else "markdown"
 
     # Returnerar min data class

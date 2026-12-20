@@ -93,7 +93,7 @@ def test_walk_source_files_is_recursive(tmp_path):
 
 
 # ===== build_file_record =====
-# Tester på riktiga värden från REPO_TO_COURSE_TAG och TRANSCRIPT_TO_COURSE_TAG
+# Tester på riktiga värden från REPO_TO_COURSE_TAG
 # Testerna verifierar mot samma data som den riktiga koden.
 
 
@@ -123,23 +123,20 @@ def test_build_file_record_for_pdf(tmp_path):
     assert record.source_type == "pdf"
 
 
-# test för att transcript_course_tag fungerar som den ska för dom SÄKRA träffarna.
-# "python intro.md" ska bli "python" i TRANSCRIPT_TO_COURSE_TAG
-def test_build_file_record_for_youtube_transcript(tmp_path):
+# Test för att ett transcript UTANFÖR spegelmapparna ska faila HÖGT.
+# Spegelmappen bär kursen, ett transcript utan spegelmapp har ingen kurs.
+def test_build_file_record_raises_on_transcript_outside_mirror(tmp_path):
     repo = tmp_path / "youtube_transcripts"
     repo.mkdir()
     file_path = repo / "python intro.md"
     file_path.write_text("innehåll")
 
-    record = build_file_record(file_path, tmp_path)
-
-    assert record.source_type == "transcript"
-    assert record.course_tag == "python"
-    assert record.source_path == "youtube_transcripts/python intro.md"
+    with pytest.raises(ValueError):
+        build_file_record(file_path, tmp_path)
 
 
 # test för att se så att spelningen av mirror_transcripts fungerar som tänkt.
-# Filnamnet ska inte finnas i TRANSCRIPT_TO_COURSE_TAG.
+# Kursen kommer ur spegelmappens namn, python_course_DONE blir python.
 def test_build_file_record_for_mirror_transcript(tmp_path):
     mirror = tmp_path / "youtube_transcripts" / "COMPLETE_COURSE_TRANSCRIPTS"
     lesson = mirror / "python_course_DONE" / "17_pydantic"

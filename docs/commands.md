@@ -1,0 +1,201 @@
+# Commands
+
+Every command that runs the system, grouped by what it does. Commands run from the repository root in a bash shell (Git Bash on Windows) unless a section says otherwise. The project uses [uv](https://docs.astral.sh/uv/) for Python and Docker for the local services.
+
+1. [First-time setup](#1-first-time-setup)
+2. [Local services](#2-local-services)
+3. [Database schema](#3-database-schema)
+4. [Pipeline](#4-pipeline)
+5. [API](#5-api)
+6. [Question page](#6-question-page)
+7. [Evaluation](#7-evaluation)
+8. [Tests and code quality](#8-tests-and-code-quality)
+9. [Container images](#9-container-images)
+
+---
+
+## 1. First-time setup
+
+```bash
+git clone https://github.com/JohnnyHyytiainen/project3-kms.git
+cd project3-kms
+uv sync
+cp .env.example .env
+```
+
+Fill in `.env`:
+
+| Variable | Value |
+|---|---|
+| `DB_USER`, `DB_NAME` | `kms_user` and `kms_db`. `docker-compose.yml` creates the database with exactly these names |
+| `DB_PASSWORD` | Any value. The Postgres container reads it from the same `.env` |
+| `GRUNDEN_API_KEY` | Key for embedding and reranking at Grunden.ai |
+| `ANSWER_BASE_URL`, `ANSWER_API_KEY`, `ANSWER_MODEL` | The answer model. Any provider with an OpenAI-compatible API. OCR uses the same model |
+| `KMS_API_KEY` | The API's own key, at least 32 characters. Generate it with the command below |
+| `LOGFIRE_TOKEN` | Optional. With a token the API sends traces to Logfire |
+
+```bash
+uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Every command reads the settings at start, Alembic included, and stops if a value is missing or `KMS_API_KEY` is shorter than 32 characters, which the placeholder is. The course material is read from `repos_for_data/`, which is gitignored and not part of the repository.
+
+## 2. Local services
+
+Postgres listens on port `5436` and ChromaDB on port `8006`. Both keep their data in Docker volumes.
+
+```bash
+docker compose up -d            # start both containers
+docker compose ps               # status and health check of both
+docker compose logs -f chroma   # follow the log of one service
+docker compose stop             # stop the containers, the data stays
+docker compose start            # start them again
+```
+
+A restart needs no rebuild of the index. `docker compose down -v` removes the volumes as well, which empties Postgres and ChromaDB, and the index then has to be built again from scratch.
+
+Query the database from the shell:
+
+```bash
+docker exec kms_postgres psql -U kms_user -d kms_db -c "\dt"
+docker exec kms_postgres psql -U kms_user -d kms_db -c "SELECT status, count(*) FROM documents GROUP BY status;"
+```
+
+`documents.status` stores the enum name in capitals, so a filter reads `WHERE status = 'EMBEDDED'`.
+
+## 3. Database schema
+
+```bash
+uv run alembic upgrade head      # apply every migration
+uv run alembic current           # the revision the database is on
+uv run alembic history           # the chain of migrations
+uv run alembic check             # models.py and the database match
+```
+
+A schema change starts in `src/kms/db/models.py`:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"
+uv run ruff format alembic/versions/
+uv run alembic upgrade head
+uv run alembic downgrade -1
+uv run alembic upgrade head
+uv run alembic check
+```
+
+The generated file is read before `upgrade`, since autogenerate writes what it detects and can pick up more than intended. Going down and up again proves the downgrade. `ruff format` is required because CI checks the format of every file in the repository.
+
+## 4. Pipeline
+
+The steps run in this order. Each step sets the document status the next step looks for.
+
+```bash
+uv run python -m kms.extraction.ocr        # only on a fresh clone or after a new pdf
+uv run python -m kms.ingestion.ingest
+uv run python -m kms.extraction.extract
+uv run python -m kms.embedding.embed
+uv run python -m kms.embedding.reconcile
+```
+
+| Step | What it does |
+|---|---|
+| OCR | Transcribes pdf pages that have no text with the answer model, and appends them to `data/ocr/ocr_pages.jsonl` (gitignored). Pages already in the file are skipped, so a second run prints `0 to transcribe` |
+| Ingestion | Registers every file in `repos_for_data/` in `documents`, `source_files` and `courses`, with status `PENDING` |
+| Extraction | Reads each `PENDING` document, cleans the text, fills empty pdf pages from the OCR file and writes chunks to Postgres. Status `EXTRACTED`, or `FAILED` with a reason |
+| Embedding | Embeds the chunks of each `EXTRACTED` document and writes the vectors to ChromaDB. Status `EMBEDDED` |
+| Reconcile | Checks Postgres against ChromaDB in both directions and prints `Reconciliation is OK` when every chunk has its vector and every vector its chunk |
+
+**Full rebuild.** Changed course material reaches the index only through a full rebuild:
+
+```bash
+uv run python tools/rebuild.py
+```
+
+The script checks that ChromaDB and Grunden.ai answer, asks for `yes`, empties the derived tables and the vector collection, runs ingestion, extraction, embedding and reconciliation, and prints the time per step. The extraction step reads the OCR file and never calls the model.
+
+## 5. API
+
+```bash
+uv run uvicorn kms.api.main:app --reload
+```
+
+The API runs on `http://localhost:8000`, with interactive docs on `/docs` (press **Authorize** and enter `KMS_API_KEY`). The server stops at startup if the ChromaDB collection is missing or Grunden.ai answers with the wrong model or dimension.
+
+```bash
+curl http://localhost:8000/health
+
+curl -G http://localhost:8000/search \
+  -H "X-API-Key: <KMS_API_KEY>" \
+  --data-urlencode "q=How does chmod work with octal notation?" \
+  -d k=5
+
+curl -X POST http://localhost:8000/ask \
+  -H "X-API-Key: <KMS_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How does chmod work with octal notation?", "k": 5}'
+```
+
+| Endpoint | Key | Returns |
+|---|---|---|
+| `GET /health` | no | `{"status": "ok"}` when the process answers |
+| `GET /search?q=...&k=5` | yes | The `k` nearest chunks with text, document, courses and location in the file |
+| `POST /ask` | yes | An answer with the `k` sources that reached the answer model |
+
+`k` is 1 to 20 and defaults to 5. A missing or wrong key gives 401. With `LOGFIRE_TOKEN` set, every request shows up as a trace in Logfire's Live view.
+
+## 6. Question page
+
+In a second terminal, with the API running:
+
+```bash
+cp frontend/.env.example frontend/.env
+cd frontend
+uv sync
+uv run streamlit run src/kms_frontend/app.py
+```
+
+Set `KMS_API_KEY` in `frontend/.env` to the same value as in `.env`. The page opens on `http://localhost:8501`. It is its own uv project and reads only `frontend/.env`, once per server process, so a changed value needs a restart of the page.
+
+## 7. Evaluation
+
+The eval sets live in `eval/`: `dev.jsonl` for development, `control.jsonl` for a set that always hits rank 1, and `test.jsonl` for the final measurement only. Both scripts call Grunden.ai.
+
+```bash
+# Retrieval: hit rate@k and MRR, Chroma's order and the reranked order side by side
+uv run python -m kms.evaluation.harness                  # dev.jsonl
+uv run python -m kms.evaluation.harness control.jsonl
+uv run python -m kms.evaluation.harness test.jsonl       # final measurement only
+
+# Answers: the same path as /ask, one answer per question for grading
+uv run python -m kms.evaluation.answers_evaluation       # dev.jsonl
+```
+
+To keep a run, pipe it to a file. `PYTHONUTF8=1` keeps Swedish characters intact through the pipe on Windows:
+
+```bash
+PYTHONUTF8=1 uv run python -m kms.evaluation.harness | tee <file>.txt
+```
+
+Results are saved dated in `eval/baselines/`. `tools/draw_eval_split.py` drew the test set once with a fixed seed and refuses a second run.
+
+## 8. Tests and code quality
+
+```bash
+uv run pytest -q                          # unit tests for the kms package
+uv run --directory frontend pytest -q     # unit tests for the question page
+uv run ruff check .                       # lint
+uv run ruff format --check .              # format check
+uv run ruff format .                      # format in place
+```
+
+The tests are unit tests and need no database, ChromaDB or network. CI runs the same commands on every push and pull request to `main`.
+
+## 9. Container images
+
+```bash
+docker build -t kms-api:dev .                 # the API, from the repository root
+docker build -t kms-frontend:dev frontend     # the question page
+MSYS_NO_PATHCONV=1 docker run --rm kms-api:dev ls -a /app
+```
+
+The last command lists what the API image contains. `MSYS_NO_PATHCONV=1` stops Git Bash from turning `/app` into a Windows path.

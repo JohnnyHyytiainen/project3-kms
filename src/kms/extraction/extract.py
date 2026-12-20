@@ -339,7 +339,7 @@ def extract_one_document(
     try:
         sections = builder(local_path)
     except PdfExtractionError as e:
-        # Filen kan inte läsas. Fakta om DOKUMENTET (se extraction_logic_flowchart_mvp_v2)
+        # Filen kan inte läsas. Fakta om DOKUMENTET
         return _mark_failed(
             session,
             document,
@@ -426,9 +426,8 @@ def run_extraction() -> None:
     """
     Sets up the connection, ITERATES over every PENDING document then prints a summary in terminal.
 
-    Same shape as run_ingestion() by design: a function that only wires things
-    up and iterates is the same thing as a Airflow task,
-    this way in MVP v5 there will be no need rewrite this file.
+    Same shape as run_ingestion() by design: one function that wires things up and iterates,
+    run as a module or as a step in tools/rebuild.py.
     """
     engine = create_engine(settings.database_url)
 
@@ -446,7 +445,7 @@ def run_extraction() -> None:
     with Session(engine, expire_on_commit=False) as session:
         # Filter på source_type läses direkt UR registret.
         # Ska jag lägga till andra filtyper gör jag det i
-        # build_sections_from_pdfs()-FUNKTIONEN och då expanderar den här frågan automatiskt.
+        # registret SECTION_BUILDERS och då expanderar den här frågan automatiskt.
         # Filtyper som inte ännu har en byggare hämtas aldrig, dom hoppas alltså inte över i tystnad
         # dom ligger endast kvar som PENDING tills modulen finns/är byggd.
         # selectinload: exemplaren för ALLA dokument hämtas i ett fast antal frågor,
