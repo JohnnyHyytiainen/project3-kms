@@ -124,10 +124,13 @@ The API runs on `http://localhost:8000`, with interactive docs on `/docs` (press
 ```bash
 curl http://localhost:8000/health
 
+curl http://localhost:8000/courses -H "X-API-Key: <KMS_API_KEY>"
+
 curl -G http://localhost:8000/search \
   -H "X-API-Key: <KMS_API_KEY>" \
   --data-urlencode "q=How does chmod work with octal notation?" \
-  -d k=5
+  -d k=5 \
+  -d courses=linux_fundamentals
 
 curl -X POST http://localhost:8000/ask \
   -H "X-API-Key: <KMS_API_KEY>" \
@@ -138,10 +141,11 @@ curl -X POST http://localhost:8000/ask \
 | Endpoint | Key | Returns |
 |---|---|---|
 | `GET /health` | no | `{"status": "ok"}` when the process answers |
-| `GET /search?q=...&k=5` | yes | The `k` nearest chunks with text, document, courses and location in the file |
+| `GET /courses` | yes | Every course tag in Postgres, sorted |
+| `GET /search?q=...&k=5&courses=...` | yes | The `k` nearest chunks with text, document, courses and location in the file |
 | `POST /ask` | yes | An answer with the `k` sources that reached the answer model |
 
-`k` is 1 to 20 and defaults to 5. A missing or wrong key gives 401. With `LOGFIRE_TOKEN` set, every request shows up as a trace in Logfire's Live view.
+`k` is 1 to 20 and defaults to 5. `courses` is optional: `/search` takes it once per course, `/ask` as a list in the body, and without it every course is searched. An unknown course gives 422. A missing or wrong key gives 401. With `LOGFIRE_TOKEN` set, every request shows up as a trace in Logfire's Live view.
 
 ## 6. Question page
 

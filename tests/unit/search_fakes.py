@@ -49,12 +49,13 @@ class FakeCollection:
         self.distances = distances
         self.queries = []  # Varje fråga sparas så att testet kan granska den.
 
-    def query(self, *, query_embeddings, n_results, include):
+    def query(self, *, query_embeddings, n_results, include, where=None):
         self.queries.append(
             {
                 "query_embeddings": query_embeddings,
                 "n_results": n_results,
                 "include": include,
+                "where": where,
             }
         )
         # En lista per fråga, precis som ChromaDB. search() skickar alltid EN fråga

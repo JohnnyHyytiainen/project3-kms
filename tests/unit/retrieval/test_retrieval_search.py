@@ -17,14 +17,17 @@
 # Del 3: Anropen
 # A3: Frågan embeddas med korpusens modell och format, och k blir n_results
 #
-
+# Del 4: Kursfiltret
+# A4: Inga kurser ger INGET filter, en kurs står ensam, flera kurser ska gå genom $or
+# B4: search() ska skicka filtret till Chroma, utan kurser är where None
+# FakeCollection filtrerar INGENTING,
 
 import uuid
 
 import pytest
 
 from kms.embedding.constants import EMBEDDING_MODEL
-from kms.retrieval.search import search
+from kms.retrieval.search import build_course_filter, search
 from search_fakes import FakeClient, FakeCollection, FakeSession, make_chunk
 
 
@@ -127,3 +130,66 @@ def test_search_embeds_with_corpus_model_and_passes_k_on(k):
     assert query["n_results"] == k
     assert query["query_embeddings"] == [[0.1, 0.2, 0.3]]
     assert query["include"] == ["distances"]
+
+
+# ======= Del 4: Kursfilter =======
+#
+# A4:
+@pytest.mark.parametrize(
+    ("courses", "expected"),
+    [
+        # Inga kurser == ingen begränsning
+        (None, None),
+        ([], None),
+        # En kurs, $contains direkt, $or kräver som MINST två villkor
+        (["python"], {"courses": {"$contains": "python"}}),
+        # Två kurser, ett villkor per kurs, i samma ordning dom kom
+        (
+            ["python", "sql_analytics"],
+            {
+                "$or": [
+                    {"courses": {"$contains": "python"}},
+                    {"courses": {"$contains": "sql_analytics"}},
+                ]
+            },
+        ),
+    ],
+)
+def test_build_course_filter(courses, expected):
+    assert build_course_filter(courses) == expected
+
+
+# B4:
+@pytest.mark.parametrize(
+    ("courses", "expected_where"),
+    [
+        # Utan kurser, samma fråga ska till Chroma, likadant som innan filtret fanns
+        (None, None),
+        # Två värden, ingen av dom som standardvärde == ett hårdkodat filter kan bara träffa ett
+        (["ai_ops"], {"courses": {"$contains": "ai_ops"}}),
+        (
+            ["python", "sql_analytics"],
+            {
+                "$or": [
+                    {"courses": {"$contains": "python"}},
+                    {"courses": {"$contains": "sql_analytics"}},
+                ]
+            },
+        ),
+    ],
+)
+def test_search_passing_the_course_filter_to_chroma(courses, expected_where):
+    chunk = make_chunk(0, "a")
+    collection = FakeCollection(ids=[str(chunk.vector_id)], distances=[0.1])
+
+    search(
+        "silver layer",
+        3,
+        session=FakeSession([chunk]),
+        openai_client=FakeClient(),
+        collection=collection,
+        courses=courses,
+    )
+
+    [query] = collection.queries
+    assert query["where"] == expected_where
