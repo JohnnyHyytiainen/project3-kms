@@ -46,3 +46,32 @@ def format_location(source_type: str, location: dict | None) -> str:
         return f"at {location['timestamp']}"
     # En typ utan känd plats
     return ""
+
+
+# --- 3: Källkortet ---
+def source_card(source: dict) -> None:
+    """
+    One source as an expander, the title is the rank and the filename.
+    Inside are the course, type, place and OCR mark, the text the model got,
+    and the other documents with the same text.
+    """
+    location = source["source_location"]
+    with st.expander(f"[{source['rank']}] {source['filename']}"):
+        details = [
+            ", ".join(source["courses"]),
+            source["source_type"],
+            format_location(source["source_type"], location),
+        ]
+        # En OCR sida är avskriven/läst och översatt av en bildmodell och KAN ha fel
+        # Modellen har inte haft fel ÄN efter flertal runs men den KAN fortfarande ha fel
+        if location and location.get("ocr"):
+            details.append("OCR")
+        # Tomma delar hoppas över exempelvis om det är en en plats som saknas
+        st.caption(" · ".join(part for part in details if part))
+        # st.text visar den exakta texten som modellen fick
+        st.text(source["text"])
+        # copies finns bara i svaren från /ask-endpoint
+        for copy in source.get("copies", []):
+            st.caption(
+                f"Same text in {copy['filename']} ({', '.join(copy['courses'])})"
+            )

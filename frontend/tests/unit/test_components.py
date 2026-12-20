@@ -74,3 +74,80 @@ def test_format_location_writes_the_place_for_each_type(
 )
 def test_format_location_is_empty_without_a_known_place(source_type, location):
     assert format_location(source_type, location) == ""
+
+
+# ===== 4: Källkortet =====
+def card_page(source):
+    # Samma mönster som picker_page, importerna står inne i funktionen
+    from kms_frontend.components import source_card
+
+    source_card(source)
+
+
+def make_source(**changes):
+    """
+    A source shaped like one in the answer from /ask, with the given fields changed.
+    """
+    source = {
+        "rank": 1,
+        "filename": "lektion_01.pdf",
+        "text": "Första chunken.",
+        "courses": ["sql"],
+        "source_type": "pdf",
+        "source_location": {"page": 26},
+        "copies": [],
+    }
+    return {**source, **changes}
+
+
+def run_card(source):
+    at = AppTest.from_function(card_page, args=(source,)).run()
+    # AppTest fångar ett fel i sidan och ritar det så att varje körning kontrolleras
+    assert not at.exception
+    return at
+
+
+@pytest.mark.parametrize(
+    ("rank", "filename"), [(1, "lektion_01.pdf"), (4, "anteckningar.md")]
+)
+def test_source_card_shows_rank_and_filename_as_title_and_the_text(rank, filename):
+    at = run_card(make_source(rank=rank, filename=filename, text="En chunk."))
+    assert at.expander[0].label == f"[{rank}] {filename}"
+    assert at.text[0].value == "En chunk."
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        (
+            {"courses": ["sql", "aiops"], "source_location": {"page": 3, "ocr": True}},
+            "sql, aiops · pdf · page 3 · OCR",
+        ),
+        (
+            {
+                "courses": ["linux"],
+                "source_type": "markdown",
+                "source_location": {"heading": None, "line_start": 1, "line_end": 4},
+            },
+            "linux · markdown · lines 1-4",
+        ),
+        ({"source_location": None}, "sql · pdf"),
+    ],
+)
+def test_source_card_writes_course_type_place_and_ocr(changes, expected):
+    at = run_card(make_source(**changes))
+    assert at.caption[0].value == expected
+
+
+def test_source_card_lists_the_copies():
+    copies = [{"document_id": 7, "filename": "kopia.pdf", "courses": ["linux", "sql"]}]
+    at = run_card(make_source(copies=copies))
+    assert at.caption[1].value == "Same text in kopia.pdf (linux, sql)"
+
+
+def test_source_card_works_without_copies_from_search():
+    source = make_source()
+    del source["copies"]
+    at = run_card(source)
+    # Bara raden med kurs, typ och plats
+    assert len(at.caption) == 1
