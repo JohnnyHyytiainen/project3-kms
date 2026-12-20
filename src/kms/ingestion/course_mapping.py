@@ -4,7 +4,7 @@
 
 
 # Nyckel: exakt samma foldernamn på disk
-# Värde: kort course_tag som används i S3 key name space - {course_tag}/{repo_name}/{relative path}
+# Värde: Kort course_tag blir en rad i courses som följer med varje chunk som metadata i ChromaDB
 REPO_TO_COURSE_TAG: dict[str, str] = {
     "AI_engineering_course": "ai_engineering",
     "AI_engineering_four_weeks_course": "ai_engineering_4wk",
@@ -88,8 +88,7 @@ TRANSCRIPT_TO_COURSE_TAG: dict[str, str] = {
     "Terraform setup.md": "cloud_databricks_azure",
     "FastAPI and scikit-learn API connect to streamlit frontend.md": "cloud_databricks_azure",
     "Data platform course structure.md": "data_platform",
-    # Osäkra - fallback till samma flata tagg som redan finns i REPO_TO_COURSE_TAG.
-    # TODO: Uppgradera raderna nedan till en specifik course_tag i takt med att jag vet mer.
+    # Osäkra - Kursen går inte att avgöra från filens namn, ge samma platta tagg som mappen i REPO_TO_COURSE_TAG
     "An introduction to the vector database LanceDB.md": "youtube_transcripts",
     "API trafiklab (1).md": "youtube_transcripts",
     "API trafiklab.md": "youtube_transcripts",
