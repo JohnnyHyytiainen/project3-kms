@@ -1,0 +1,47 @@
+---
+config:
+  theme: neo-dark
+---
+erDiagram
+    courses {
+        SERIAL id PK
+        VARCHAR50 course_tag "not null unique"
+    }
+
+    source_files {
+        SERIAL id PK "one row per file on disk"
+        INTEGER document_id FK "not null index - on delete cascade"
+        INTEGER course_id FK "not null index"
+        VARCHAR1024 source_path "not null unique - repo and path"
+        TIMESTAMP created_at "default now"
+    }
+
+    documents {
+        SERIAL id PK "one row per unique content"
+        VARCHAR64 file_hash "not null unique"
+        VARCHAR255 filename "not null"
+        VARCHAR20 source_type "not null"
+        VARCHAR20 status "not null"
+        TEXT error_message
+        VARCHAR35 failure_reason "only when status is failed"
+        INTEGER page_count "pdf only"
+        INTEGER empty_page_count "pdf only"
+        INTEGER short_page_count "pdf only"
+        TIMESTAMP created_at "default now"
+        TIMESTAMP updated_at "default now"
+    }
+
+    chunks {
+        SERIAL id PK
+        INTEGER document_id FK "not null index - on delete cascade"
+        INTEGER chunk_index "not null - unique together with document_id"
+        TEXT content "not null"
+        UUID vector_id "not null unique - id of the vector in chroma"
+        JSONB source_location
+        INTEGER char_count "not null"
+        TIMESTAMP created_at "default now"
+    }
+
+    courses ||--o{ source_files : "course_id"
+    documents ||--|{ source_files : "document_id"
+    documents ||--o{ chunks : "document_id"
