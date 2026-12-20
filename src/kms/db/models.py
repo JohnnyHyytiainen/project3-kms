@@ -199,17 +199,3 @@ class Chunk(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     document: Mapped["Document"] = relationship(back_populates="chunks")
-
-
-# SQLAlchemy baseclass för User(Säkerhetstänk för kommande mvp versioner)
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-
-    # HASH, ALDRIG I KLARTEXT!!!! Även i privat repo, samma säkerhetstänk som redan syns i .env och .gitignore
-    api_key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    label: Mapped[str] = mapped_column(String(100))
-    is_active: Mapped[bool] = mapped_column(default=True)
-    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    last_used_at: Mapped[datetime | None] = mapped_column(nullable=True)
