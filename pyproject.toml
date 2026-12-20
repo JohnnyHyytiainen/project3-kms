@@ -15,7 +15,6 @@ dependencies = [
     "pydantic-ai-slim[openai]>=2.68.0",
     "pydantic-settings>=2.14.2",
     "pymupdf>=1.28.0",
-    "pymupdf4llm>=1.28.0",
     "sqlalchemy>=2.0.51",
     "uvicorn>=0.54.0",
 ]
