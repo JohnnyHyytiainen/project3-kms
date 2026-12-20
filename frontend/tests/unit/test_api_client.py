@@ -11,7 +11,7 @@ import json
 import httpx
 import pytest
 
-from kms_frontend.api_client import ApiError, ask, build_client
+from kms_frontend.api_client import ApiError, ask, build_client, get_courses
 
 ANSWER = {"question": "q", "answer": "the answer", "sources": [{"document_id": 1}]}
 
@@ -128,3 +128,21 @@ def test_ask_turns_a_refused_connection_into_the_unreachable_message():
     with pytest.raises(ApiError) as exc_info:
         ask(make_client(FakeApi(error=httpx.ConnectError)), "q", 5)
     assert str(exc_info.value) == UNREACHABLE
+
+
+# ===== 5: KURSERNA =====
+@pytest.mark.parametrize("course_list", [["sql"], ["aiops", "linux"]])
+def test_get_courses_returns_the_list_from_get_courses(course_list):
+    fake = FakeApi(body={"courses": course_list})
+    result = get_courses(make_client(fake))
+    request = fake.requests[0]
+    assert request.method == "GET"
+    assert request.url.path == "/courses"
+    assert result == course_list
+
+
+def test_get_courses_turns_an_error_status_into_a_message_for_the_user():
+    # Samma failure path som ask(), genom _request funktionen
+    with pytest.raises(ApiError) as exc_info:
+        get_courses(make_client(FakeApi(status=500)))
+    assert str(exc_info.value) == SERVER_ERROR

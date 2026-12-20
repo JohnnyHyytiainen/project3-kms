@@ -110,3 +110,13 @@ def ask(
         "/ask",
         json={"question": question, "k": k, "courses": courses},
     )
+
+
+# ---- 4: Kurserna som en sökning kan BEGRÄNSAS till ---
+def get_courses(client: httpx.Client) -> list[str]:
+    """
+    Fetches every course from GET /courses endpoint that is sorted by the API.
+    Raises ApiError with a message for user if no usable or relevant answer is returned.
+    """
+    # API't svarar med {"courses": [course x....]}, sidan behöver BARA själva listan
+    return _request(client, "GET", "/courses")["courses"]
