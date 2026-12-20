@@ -26,7 +26,7 @@ from kms.extraction.extract import run_extraction
 from kms.ingestion.ingest import run_ingestion
 
 # Endast tables som byggs ur repos_for_data/ folder får stå här
-# users, alembic_versions går inte att bygga om och rörs ALDRIG
+# alembic_version går inte att bygga om och rörs ALDRIG
 # Räknas upp en och en av design, CASCADE hade även tömt framtida tables som
 # pekar på documents utan att någon ber om det.
 DERIVED_TABLES = ("chunks", "source_files", "documents", "courses")
@@ -75,9 +75,7 @@ def truncate_derived_tables() -> None:
     Empties the derived tables in ONE statement.
 
     RESTART IDENTITY resets id counters.
-    Reason is: To give the same document its same id on EVERY
-    rebuild and so that document_id in the Parquet files stays
-    reproducible.
+    Reason is: To give the same document its same id on EVERY rebuild.
     """
     engine = create_engine(settings.database_url)
     # engine.begin() = EN transaktion.

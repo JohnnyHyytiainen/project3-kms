@@ -102,8 +102,7 @@ class Document(Base):
     short_page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Server_default, inte python default. Postgres egen NOW()
-    # Vald nu i mvp v1 för att underlätta när Airflow kör parallella tasks i v5
-    # Samma anledning till att status blev en tillståndsmaskin per rad
+    # Databasens klocka sätter tiden, samma klocka för varje process som skriver raden
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
