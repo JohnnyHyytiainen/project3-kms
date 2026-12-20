@@ -3,8 +3,7 @@
 # Kommentarer: Svenska
 #
 # Extraherar ren text ur PDFs, sida för sida.
-# Nivå 1 av grund före glans: get_text("text") default.
-# Går över till dict läget eller pymupdf4llm visar sig behöva det(Största sannolikhet)
+
 
 from dataclasses import dataclass
 from pathlib import Path
