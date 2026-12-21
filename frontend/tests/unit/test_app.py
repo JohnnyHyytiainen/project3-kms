@@ -1,122 +1,63 @@
-# test_app.py - frågesidan
+# test_app.py - sidans ram
 # Kod: Engelska
 # Kommentarer: Svenska
 
 """
-Tests for kms_frontend/app.py. AppTest runs the page without a browser, and a fake
-replaces ask() and records what the page sent.
+Tests for kms_frontend/app.py. AppTest runs the frame without a browser and
+switches between the views in the menu.
 """
 
 from pathlib import Path
 
 import pytest
-import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import kms_frontend.api_client as api_client
-from kms_frontend.api_client import ApiError
 
-# Sidans skript, hittat genom paketet så att sökvägen håller i vilken mapp testet än körs
+# Ramens script, hittat genom paketet så att Path ska fungera oavsett vart testet än körs från
 APP = str(Path(api_client.__file__).with_name("app.py"))
 
-# Samma värde som NUM_SOURCES i app.py och k i API'ts AskRequest
-NUM_SOURCES = 5
-
-KEY = "k" * 32
-
-SOURCES = [
-    {"rank": 1, "filename": "lektion_01.pdf", "text": "Första chunken."},
-    {"rank": 2, "filename": "anteckningar.md", "text": "Andra chunken."},
-]
+# Förhörets sida
+QUIZ = "app_pages/quiz.py"
 
 
-# ===== 1: Varje test körs i en tom mapp med egna variabler och tom cache =====
-@pytest.fixture(autouse=True)
-def page_env(monkeypatch, tmp_path):
-    # app.py läser .env ur arbetskatalogen. Testet körs i en tom mapp och sätter variablerna själv
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("KMS_API_URL", "http://localhost:8000")
-    monkeypatch.setenv("KMS_API_KEY", KEY)
-    monkeypatch.delenv("KMS_API_TIMEOUT", raising=False)
-    # Cachen lever i hela testprocessen, så varje test börjar och slutar med en tom cache
-    st.cache_resource.clear()
-    yield
-    st.cache_resource.clear()
-
-
-# ===== 2: Attrappen för ask(), sparar frågan och k =====
-@pytest.fixture
-def ask_calls(monkeypatch):
-    calls = []
-
-    def fake_ask(client, question, k):
-        calls.append({"question": question, "k": k})
-        return {"answer": f"Svar på: {question} [1] [2]", "sources": SOURCES}
-
-    # Skriptet hämtar ask ur modulen vid varje körning och får då attrappen
-    monkeypatch.setattr(api_client, "ask", fake_ask)
-    return calls
-
-
-# --- 3: Skriver frågan och trycker Ask, som en användare ---
-def ask_question(at, question):
-    at.text_input[0].input(question)
-    return at.button[0].click().run()
-
-
-# ===== 4: Sidladdningen =====
-def test_page_loads_without_calling_the_api(ask_calls):
+# ===== 1: Kör ramen =====
+def run_app():
     at = AppTest.from_file(APP).run()
+    # AppTest fångar ett fel i sidan
+    assert not at.exception
+    return at
+
+
+# ===== 2: Frågevyn är startsidan =====
+def test_app_opens_on_the_question_view():
+    at = run_app()
+
+    # Chattrutan finns endast i frågevyn
+    assert len(at.chat_input) == 1
+
+
+# ===== 3: Förhöret går att nå direkt från menyn =====
+def test_quiz_view_opens_from_the_menu():
+    at = run_app()
+    # switch_page kastar ValueError om en sida inte står i menyn
+    at.switch_page(QUIZ).run()
 
     assert not at.exception
-    assert at.title[0].value == "KMS"
-    assert ask_calls == []
+    assert not at.chat_input
 
 
-# ===== 5: En fråga, två värden =====
-@pytest.mark.parametrize(
-    "question", ["Vad är ETL?", "Hur fungerar medallion-arkitekturen?"]
-)
-def test_question_is_sent_and_answer_shown(ask_calls, question):
-    at = ask_question(AppTest.from_file(APP).run(), question)
-
-    assert ask_calls == [{"question": question, "k": NUM_SOURCES}]
-    assert at.markdown[0].value == f"Svar på: {question} [1] [2]"
-    # En expander per källa, i samma ordning och med samma nummer som i svaret
-    assert [x.label for x in at.expander] == [
-        "[1] lektion_01.pdf",
-        "[2] anteckningar.md",
-    ]
-    assert [x.text[0].value for x in at.expander] == [
-        "Första chunken.",
-        "Andra chunken.",
-    ]
-
-
-# ===== 6: ApiError visar meningen som felruta, två värden =====
-@pytest.mark.parametrize(
-    "message", ["API can't be reached right now.", "Answer took too long. Try again."]
-)
-def test_api_error_is_shown_as_error(monkeypatch, message):
-    def failing_ask(client, question, k):
-        raise ApiError(message)
-
-    monkeypatch.setattr(api_client, "ask", failing_ask)
-    at = ask_question(AppTest.from_file(APP).run(), "Vad är ETL?")
-
-    assert at.error[0].value == message
-    assert not at.markdown
-    assert not at.expander
-    assert not at.exception
-
-
-# ===== 7: Fel konfiguration syns när sidan laddas, och formuläret visas inte =====
+# ===== 4: Fel config ska syns på båda sidorna =====
 @pytest.mark.parametrize(
     ("name", "value"), [("KMS_API_URL", "localhost:8000"), ("KMS_API_KEY", "for-kort")]
 )
-def test_bad_setting_shows_at_page_load(monkeypatch, name, value):
+def test_bad_setting_shows_on_every_view(monkeypatch, name, value):
     monkeypatch.setenv(name, value)
     at = AppTest.from_file(APP).run()
 
     assert name in at.exception[0].value
-    assert not at.text_input
+    assert not at.chat_input
+
+    # Förhöret hämtar ingen klient själv, så felet ska kommer från ramen
+    at.switch_page(QUIZ).run()
+    assert name in at.exception[0].value
