@@ -4,7 +4,7 @@
 
 
 """
-Tests for kms_frontend/pages/ask.py.
+Tests for kms_frontend/app_pages/ask.py.
 
 Fakes replace ask()-endpoint and the course list.
 """
@@ -20,9 +20,9 @@ import kms_frontend.cache as cache
 from kms_frontend.api_client import ApiError
 
 
-ASK = str(Path(api_client.__file__).parent / "pages" / "ask.py")
+ASK = str(Path(api_client.__file__).parent / "app_pages" / "ask.py")
 
-# Samma konstant som NUM_SOURCES i pages/ask.py
+# Samma konstant som NUM_SOURCES i app_pages/ask.py
 NUM_SOURCES = 5
 
 KEY = "k" * 32
