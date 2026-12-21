@@ -33,9 +33,13 @@ def show_message(message: dict) -> None:
             st.error(message["error"])
             return
         st.markdown(message["content"])
-        # En fråga som inte har några källor, get() ger tbx en tom lista
-        for source in message.get("sources", []):
-            source_card(source)
+        # En fråga har inga källor, get() ger då en tom lista
+        sources = message.get("sources", [])
+        if sources:
+            # Alla källor under en rubrik, varje källa med sitt eget kort
+            with st.expander("Sources"):
+                for source in sources:
+                    source_card(source)
 
 
 # ===== 2: CLIENT ur cachen, samma klient som alla sidor delar på =====
