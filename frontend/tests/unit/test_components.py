@@ -25,8 +25,10 @@ def picker_page(course_list):
 
 
 def run_picker(course_list):
-    at = AppTest.from_function(picker_page, args=(course_list,))
-    return at.run()
+    at = AppTest.from_function(picker_page, args=(course_list,)).run()
+    # Samma kontroll som run_card(), ett fel i sidan blir annars bara ett element
+    assert not at.exception
+    return at
 
 
 # ====== 2: Kursväljaren =====
