@@ -18,6 +18,9 @@ from kms_frontend.components import course_picker, source_card
 # Konstant för källor per fråga, samma standard som k i API's AskRequest
 NUM_SOURCES = 5
 
+# Historikens höjd i pixlar, 500px för att vara "mobilvänligt"
+HISTORY_HEIGHT = 500
+
 
 # --- 1: Ett meddelande från historiken ritas i sitt eget fält ---
 def show_message(message: dict) -> None:
@@ -62,28 +65,32 @@ with st.sidebar:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-for message in st.session_state.messages:
-    show_message(message)
+# En ruta med fast höjd, som scrollar ned till det senaste meddelandet av sig själv
+history = st.container(height=HISTORY_HEIGHT, autoscroll=True)
+with history:
+    for message in st.session_state.messages:
+        show_message(message)
 
 
 # ===== 5: Körs bara där en fråga skickades =====
 if question := st.chat_input("Ask a question about the course material."):
-    # Frågan ska sparas och ritas/skrivas direkt, innan API't ens svarar
-    question_message = {"role": "user", "content": question}
-    st.session_state.messages.append(question_message)
-    show_message(question_message)
+    with history:
+        # Frågan ska sparas och ritas/skrivas direkt, innan API't ens svarar
+        question_message = {"role": "user", "content": question}
+        st.session_state.messages.append(question_message)
+        show_message(question_message)
 
-    try:
-        with st.spinner("Searching the material..."):
-            result = ask(client, question, k=NUM_SOURCES, courses=courses)
-    except ApiError as exc:
-        # Felet ska sparas som ett svar, historiken ska visa det som användaren såg
-        answer_message = {"role": "assistant", "error": str(exc)}
-    else:
-        answer_message = {
-            "role": "assistant",
-            "content": result["answer"],
-            "sources": result["sources"],
-        }
-    st.session_state.messages.append(answer_message)
-    show_message(answer_message)
+        try:
+            with st.spinner("Searching the material..."):
+                result = ask(client, question, k=NUM_SOURCES, courses=courses)
+        except ApiError as exc:
+            # Felet ska sparas som ett svar, historiken ska visa det som användaren såg
+            answer_message = {"role": "assistant", "error": str(exc)}
+        else:
+            answer_message = {
+                "role": "assistant",
+                "content": result["answer"],
+                "sources": result["sources"],
+            }
+        st.session_state.messages.append(answer_message)
+        show_message(answer_message)
