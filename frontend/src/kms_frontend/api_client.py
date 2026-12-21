@@ -47,28 +47,36 @@ def build_client(
     )
 
 
-# --- 2: En request, fyra steg ---
-def ask(client: httpx.Client, question: str, k: int) -> dict[str, Any]:
+# Priv funktion, FAFO!
+# --- 2: Ett anrop mot API't, fyra steg. Alla anrop på sidan går hit ---
+def _request(
+    client: httpx.Client,
+    method: str,
+    path: str,
+    json: dict[str, Any] | None = None,
+) -> Any:
     """
-    Sends user query to POST /ask endpoint and returns the answers + sources.
-    Raise API error with a msg for the user if no usable answer is returned.
+    Sends one request to the API and returns the JSON body on 200.
+    Raises ApiError with a message for the user if no usable answer is returned.
     """
     try:
-        response = client.post("/ask", json={"question": question, "k": k})
+        response = client.request(method, path, json=json)
     # Inge svar att ge == ingen statuskod som går att läsa.
-    # därför nested nester errors lol
+    # därför nested nested errors lol
     except httpx.TimeoutException as exc:
-        logger.warning("POST /ask has timed out: %s", exc)
+        logger.warning("%s %s has timed out: %s", method, path, exc)
         raise ApiError("Answer took too long. Try again.") from exc
     except httpx.TransportError as exc:
-        logger.warning("POST /ask got no response: %s", exc)
+        logger.warning("%s %s got no response: %s", method, path, exc)
         raise ApiError("API can't be reached right now.") from exc
 
     # Svar kom tillbaka, statuskod ska avgöra vad sidan visar
     if response.status_code == 200:
         return response.json()
     # Info för loggning + kort output till user
-    logger.warning("POST /ask returned %s: %s", response.status_code, response.text)
+    logger.warning(
+        "%s %s returned %s: %s", method, path, response.status_code, response.text
+    )
     if response.status_code == 401:
         raise ApiError(
             "Page is not correctly configured. Please contact an administrator + your loved ones."
@@ -80,3 +88,35 @@ def ask(client: httpx.Client, question: str, k: int) -> dict[str, Any]:
             "Websites server hit an unexpected error, here have a generic catch all 500 error."
         )
     raise ApiError("Unexpected response from the API.")
+
+
+# --- 3: Fråga via /ask ---
+def ask(
+    client: httpx.Client,
+    question: str,
+    k: int,
+    courses: list[str] | None = None,
+) -> dict[str, Any]:
+    """
+    Sends user query to POST /ask endpoint and returns the answer + sources.
+    courses limits the search to those courses. None searches every course.
+    Raises ApiError with a message for the user if no usable answer is returned.
+    """
+    # courses=None blir null i JSON
+    # Null i JSON == API't söker i ALLA kurser
+    return _request(
+        client,
+        "POST",
+        "/ask",
+        json={"question": question, "k": k, "courses": courses},
+    )
+
+
+# ---- 4: Kurserna som en sökning kan BEGRÄNSAS till ---
+def get_courses(client: httpx.Client) -> list[str]:
+    """
+    Fetches every course from GET /courses endpoint that is sorted by the API.
+    Raises ApiError with a message for user if no usable or relevant answer is returned.
+    """
+    # API't svarar med {"courses": [course x....]}, sidan behöver BARA själva listan
+    return _request(client, "GET", "/courses")["courses"]
