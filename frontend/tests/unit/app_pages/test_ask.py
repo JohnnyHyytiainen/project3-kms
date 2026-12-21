@@ -12,7 +12,6 @@ Fakes replace ask()-endpoint and the course list.
 from pathlib import Path
 
 import pytest
-import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import kms_frontend.api_client as api_client
@@ -24,10 +23,6 @@ ASK = str(Path(api_client.__file__).parent / "app_pages" / "ask.py")
 
 # Samma konstant som NUM_SOURCES i app_pages/ask.py
 NUM_SOURCES = 5
-
-KEY = "k" * 32
-
-COURSES = ["aiops", "linux", "sql"]
 
 # Två sources, använder samma fält som i svaret från /ask för att source_card() ska kunna rita dom
 SOURCES = [
@@ -52,32 +47,7 @@ SOURCES = [
 ]
 
 
-# ===== 1: Testerna körs i en tom folder med egna variabler och tom cache =====
-@pytest.fixture(autouse=True)
-def page_env(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("KMS_API_URL", "http://localhost:8000")
-    monkeypatch.setenv("KMS_API_KEY", KEY)
-    monkeypatch.delenv("KMS_API_TIMEOUT", raising=False)
-    # Caches lever genom hela testprocessen, client i cache_resource + kurslistan i cache_data
-    st.cache_resource.clear()
-    st.cache_data.clear()
-    yield
-    st.cache_resource.clear()
-    st.cache_data.clear()
-
-
-# ===== 2: fixture för kurslistan ======
-@pytest.fixture(autouse=True)
-def fake_courses(monkeypatch):
-    def fake_get_courses(client):
-        return COURSES
-
-    # load_courses() slår upp get_courses i cache.py scriptet
-    monkeypatch.setattr(cache, "get_courses", fake_get_courses)
-
-
-# ====== 3: Fixture för ask(), sparar frågan, k och kurserna =====
+# ====== 1: Fixture för ask(), sparar frågan, k och kurserna =====
 @pytest.fixture
 def ask_calls(monkeypatch):
     calls = []
@@ -90,7 +60,7 @@ def ask_calls(monkeypatch):
     return calls
 
 
-# ===== 4: Kör sidan och ställer en fråga =====
+# ===== 2: Kör sidan och ställer en fråga =====
 def run_page():
     at = AppTest.from_file(ASK).run()
     assert not at.exception
@@ -104,11 +74,11 @@ def ask_question(at, question):
     return at
 
 
-# ===== 5: Sidladdningen =====
-def test_page_loads_with_the_courses_and_without_asking(ask_calls):
+# ===== 3: Sidladdningen =====
+def test_page_loads_with_the_courses_and_without_asking(ask_calls, fake_courses):
     at = run_page()
 
-    assert at.multiselect[0].options == COURSES
+    assert at.multiselect[0].options == fake_courses
     assert not at.chat_message
     assert ask_calls == []
 
