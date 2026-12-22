@@ -3,7 +3,8 @@
 # Kommentarer: Svenska
 
 """
-Tests for kms_frontend.config. _env_file=None keeps a local frontend/.env out of the tests.
+Tests for kms_frontend.config.
+_env_file=None keeps a local frontend/.env out of the tests.
 """
 
 import pydantic
@@ -22,7 +23,7 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-# ===== 2: Det som läses in, två värden var, inga av standardvärdena =====
+# ===== 2: Det som läses in, två värden var, inga av standardvärden =====
 # HttpUrl skriver en adress utan sökväg med / på slutet
 @pytest.mark.parametrize("url", ["http://localhost:8000/", "https://kms.example.com/"])
 def test_reads_the_api_url(monkeypatch, url):
@@ -46,13 +47,13 @@ def test_reads_the_timeout(monkeypatch, timeout):
     assert Settings(_env_file=None).KMS_API_TIMEOUT == float(timeout)
 
 
-def test_timeout_is_30_seconds_when_unset(monkeypatch):
+def test_timeout_is_60_seconds_when_unset(monkeypatch):
     monkeypatch.setenv("KMS_API_URL", URL)
     monkeypatch.setenv("KMS_API_KEY", KEY)
-    assert Settings(_env_file=None).KMS_API_TIMEOUT == 30.0
+    assert Settings(_env_file=None).KMS_API_TIMEOUT == 60.0
 
 
-# ===== 3: Fel konfiguration stoppar starten =====
+# ===== 3: Fel config stoppar starten =====
 @pytest.mark.parametrize(
     ("url", "key", "timeout"),
     [
