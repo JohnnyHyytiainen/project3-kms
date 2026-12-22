@@ -84,9 +84,12 @@ def test_format_location_is_empty_without_a_known_place(source_type, location):
     [
         ("__init__", r"\_\_init\_\_"),
         ("Bella har 4 tassar", "Bella har 4 tassar"),
+        # Kod mellan backticks lämnas orörd, texten runt den skyddas
+        ("`__init__` och __str__", r"`__init__` och \_\_str\_\_"),
+        ("Kör\n```python\nbella_hop()\n```", "Kör\n```python\nbella_hop()\n```"),
     ],
 )
-def test_plain_text_escapes_only_punctuation(text, expected):
+def test_plain_text_escapes_punctuation_outside_code(text, expected):
     assert plain_text(text) == expected
 
 

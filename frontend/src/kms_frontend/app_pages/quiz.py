@@ -112,7 +112,7 @@ def show_result(quiz: dict) -> None:
         st.caption("Questions or topics to look at again")
     for question, chosen in missed:
         with st.container(border=True):
-            st.markdown(f"**{plain_text(question['question'])}**")
+            st.markdown(f"##### {plain_text(question['question'])}")
             st.error(plain_text(chosen), icon=":material/close:")
             st.success(plain_text(question["correct_answer"]), icon=":material/check:")
             show_explanation(question)

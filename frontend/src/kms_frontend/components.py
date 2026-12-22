@@ -7,6 +7,7 @@ Shared parts of the page, each function draws one part with Streamlit.
 Pages fetches the data through appi_client and passes it in.
 """
 
+import re
 import string
 
 
@@ -14,6 +15,8 @@ import streamlit as st
 
 # Skiljetecken med \ framför sig, annars blir __ fetstil i streamlit
 ESCAPED = str.maketrans({char: f"\\{char}" for char in string.punctuation})
+# Kod som modellen skrivit i Markdown, ett helt block eller `kod` i en mening
+CODE = re.compile(r"(```.*?```|`[^`]+`)", re.DOTALL)
 
 
 # --- 1: Kursväljaren ---
@@ -59,8 +62,12 @@ def plain_text(text: str) -> str:
     """
     Escapes the text so Markdown shows it exactly as written.
     __init__ stays __init__ on a button and in a heading.
+
+    Code between backtics is left as is and will be drawn as code.
     """
-    return text.translate(ESCAPED)
+    parts = CODE.split(text)
+    parts[::2] = [part.translate(ESCAPED) for part in parts[::2]]
+    return "".join(parts)
 
 
 # --- 4: Källkortet ---
