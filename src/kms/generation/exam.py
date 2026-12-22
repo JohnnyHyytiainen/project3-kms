@@ -9,7 +9,10 @@ from pydantic_ai import Agent, NativeOutput
 from kms.config import settings
 from kms.generation.agent import build_answer_model
 from kms.generation.exam_instructions import (
+    EXAM_GRADE_INSTRUCTIONS,
     EXAM_QUESTION_INSTRUCTIONS,
+    Verdict,
+    build_grade_prompt,
     build_question_prompt,
 )
 from kms.retrieval.search import SearchHit
@@ -57,3 +60,38 @@ def generate_exam_question(
     # Formen känner ej till antalet källor, likadan kontroll som i generate_quiz()
     questions = [q for q in result.output.questions if q.source <= len(hits)]
     return questions[0] if questions else None
+
+
+# ===== 4: Formen på själva rättningen =====
+class ExamGrade(BaseModel):
+    # Själva ordningen styr - modellen skriver bedömning först och SEN rättar den
+    feedback: str
+    verdict: Verdict
+
+
+# ===== 5: Agenten som rättar "provet" =====
+grade_agent = Agent(
+    build_answer_model(
+        base_url=settings.ANSWER_BASE_URL,
+        api_key=settings.ANSWER_API_KEY,
+        model_name=settings.ANSWER_MODEL,
+    ),
+    instructions=EXAM_GRADE_INSTRUCTIONS,
+    output_type=NativeOutput(ExamGrade),
+)
+
+
+# ====== 6: Rättningen =====
+def generate_exam_grade(
+    hit: SearchHit, *, question: str, answer: str, language: str
+) -> ExamGrade:
+    """
+    Sends the source, the question and the students answer to the grading agent,
+    returns the feedback with its verdict.
+
+    Tests swap out the model with grade_agent.override(model=..) + NEVER call Grunden.
+    """
+    result = grade_agent.run_sync(
+        build_grade_prompt(hit, question=question, answer=answer, language=language)
+    )
+    return result.output

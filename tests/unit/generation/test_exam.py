@@ -9,11 +9,23 @@
 #
 # C1: Tom lista ger None, ämnet finns inte i källorna.
 # D1: En fråga som pekar på en källa som saknas ska ge None.
+#
+# Del 2: generate_exam_grade() med modellen utbytt
+# A2: Källan, frågan, svaret och språket når modellen. Två uppsättningar av värden.
+# B2: Ett omdöme utanför de tre går tillbaka till modellen, och det andra försöket lämnas ut.
+# C2: feedback står före verdict i formen. Med omvänd ordning fick ett halvt svar
+#     om Docker volumes correct 2026-12-22.
 
 import pytest
 
 from exam_fakes import exam_model
-from kms.generation.exam import generate_exam_question, question_agent
+from kms.generation.exam import (
+    ExamGrade,
+    generate_exam_grade,
+    generate_exam_question,
+    grade_agent,
+    question_agent,
+)
 from kms.retrieval.search import SearchHit
 
 
@@ -92,3 +104,48 @@ def test_question_with_a_missing_source_is_dropped():
         question = generate_exam_question(HITS, language="English")
 
     assert question is None
+
+
+# ====== Del 2: generate_exam_grade() ======
+# A2:
+@pytest.mark.parametrize(
+    ("hit", "answer", "language", "expected_source"),
+    [
+        (HITS[0], "A dictator", "English", "slides_bella.pdf (pdf)"),
+        (HITS[1], "En kanin", "Swedish", "bella_lesson.md (transcript)"),
+    ],
+)
+def test_source_question_and_answer_reach_the_model(
+    hit, answer, language, expected_source
+):
+    prompts = []
+    grade = {"feedback": "Bella is a rabbit.", "verdict": "partly correct"}
+
+    with grade_agent.override(model=exam_model(grade, prompts=prompts)):
+        result = generate_exam_grade(
+            hit, question="Who is Bella?", answer=answer, language=language
+        )
+
+    assert f"{expected_source}\n{hit.text}" in prompts[0]
+    assert "Question: Who is Bella?" in prompts[0]
+    assert f"Student's answer: {answer}" in prompts[0]
+    assert prompts[0].endswith(f"Write the feedback in {language}.")
+    assert (result.feedback, result.verdict) == ("Bella is a rabbit.", "partly correct")
+
+
+# B2:
+def test_unknown_verdict_goes_back_to_the_model():
+    first = {"feedback": "Bella rules the world.", "verdict": "perfect"}
+    second = {"feedback": "Bella rules the world.", "verdict": "correct"}
+
+    with grade_agent.override(model=exam_model(first, second)):
+        result = generate_exam_grade(
+            HITS[1], question="Who is Bella?", answer="The boss", language="English"
+        )
+
+    assert result.verdict == "correct"
+
+
+# C2:
+def test_feedback_is_written_before_the_verdict():
+    assert list(ExamGrade.model_fields) == ["feedback", "verdict"]
