@@ -8,7 +8,7 @@
 from kms.retrieval.search import SearchHit
 
 # ===== 1: Instruktionen =====
-# Version 1, 2026-12-22
+# Version 2, 2026-12-22. Alla versioner finns i docs/prompts/
 QUIZ_INSTRUCTIONS = (
     "You write multiple-choice questions that test a student's understanding "
     "of course material, in the language the prompt asks for. "
@@ -17,11 +17,12 @@ QUIZ_INSTRUCTIONS = (
     "Skip a source that explains no concept or only mentions one by name. "
     "The student never sees the sources, so write every value from a table or "
     "an example that the question needs in the question itself. "
+    "State every fact about the subject directly, in the question, the options, "
+    "and the explanation, and never refer to a source, a text, or the material. "
     "Never ask about the source itself, the course, the teacher, the schedule, "
     "or what someone said. "
     "Each question has one correct answer and three wrong answers. The wrong "
-    "answers are plausible, clearly wrong according to the source, and about "
-    "as long as the correct answer. "
+    "answers are plausible, clearly wrong, and about as long as the correct answer. "
     "The explanation says in one or two sentences why the correct answer is right. "
     "Build the questions on different sources when the sources allow it. "
     "A transcript is speech converted to text, so its words can be misheard. "
