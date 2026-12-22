@@ -21,6 +21,7 @@ get_client()
 pages = [
     st.Page("app_pages/ask.py", title="Ask questions to your data", default=True),
     st.Page("app_pages/quiz.py", title="Quiz"),
+    st.Page("app_pages/exam.py", title="Exam"),
 ]
 
 # ===== 3: Meny står i sidhuvudet, sidomenyn bär bara vyns settings =====

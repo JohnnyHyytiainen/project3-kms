@@ -126,7 +126,7 @@ def get_courses(client: httpx.Client) -> list[str]:
 def create_quiz(
     client: httpx.Client,
     *,
-    course: str,
+    course: str | None,
     topic: str | None,
     count: int,
     language: str,
@@ -134,7 +134,7 @@ def create_quiz(
     """
     Sends the choices to POST /quiz endpoint and returns the questions,
     each with its own options, correct answer, explanation and source.
-    topic = None gives questions from RANDOM parts of the course.
+    course = None draws from EVERY course, topic = None gives RANDOM parts.
 
     Raises an ApiError with msg for the user if no usable answer is returned.
     """
@@ -143,4 +143,55 @@ def create_quiz(
         "POST",
         "/quiz",
         json={"course": course, "topic": topic, "count": count, "language": language},
+    )
+
+
+# ===== 6: Förhörets nästa fråga via /exam/question =====
+def get_exam_question(
+    client: httpx.Client,
+    *,
+    course: str | None,
+    topic: str | None,
+    language: str,
+    history: list[dict[str, str]],
+) -> dict[str, Any]:
+    """
+    Returns the next question with its source, both None when there is no question.
+    """
+    return _request(
+        client,
+        "POST",
+        "/exam/question",
+        json={
+            "course": course,
+            "topic": topic,
+            "language": language,
+            "history": history,
+        },
+    )
+
+
+# ===== 7: Rättningen av ett svar via /exam/grade =====
+def grade_exam_answer(
+    client: httpx.Client,
+    *,
+    question: str,
+    answer: str,
+    source: dict[str, Any],
+    language: str,
+) -> dict[str, str]:
+    """
+    Returns the feedback and the verdict for one written answer.
+    """
+    return _request(
+        client,
+        "POST",
+        "/exam/grade",
+        json={
+            "question": question,
+            "answer": answer,
+            "document_id": source["document_id"],
+            "chunk_index": source["chunk_index"],
+            "language": language,
+        },
     )

@@ -17,8 +17,8 @@ import kms_frontend.api_client as api_client
 # Ramens script, hittat genom paketet så att Path ska fungera oavsett vart testet än körs från
 APP = str(Path(api_client.__file__).with_name("app.py"))
 
-# Förhörets sida
 QUIZ = "app_pages/quiz.py"
+EXAM = "app_pages/exam.py"
 
 
 # ===== 1: Kör ramen =====
@@ -37,16 +37,19 @@ def test_app_opens_on_the_question_view():
     assert len(at.chat_input) == 1
 
 
-# ===== 3: Förhöret går att nå direkt från menyn =====
-def test_quiz_view_opens_from_the_menu():
+# ===== 3: Quizet och förhöret går att nå direkt från menyn =====
+@pytest.mark.parametrize(
+    ("page", "button"), [(QUIZ, "Create quiz"), (EXAM, "Start exam")]
+)
+def test_view_opens_from_the_menu(page, button):
     at = run_app()
     # switch_page kastar ValueError om en sida inte står i menyn
-    at.switch_page(QUIZ).run()
+    at.switch_page(page).run()
 
     assert not at.exception
     assert not at.chat_input
-    # Knappen finns endast i quizvyn
-    assert at.button[0].label == "Create quiz"
+    # Knappen finns endast i den vyn
+    assert at.button[0].label == button
 
 
 # ===== 4: Fel config ska syns på båda sidorna =====

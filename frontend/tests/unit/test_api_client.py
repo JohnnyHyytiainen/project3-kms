@@ -18,6 +18,8 @@ from kms_frontend.api_client import (
     build_client,
     create_quiz,
     get_courses,
+    get_exam_question,
+    grade_exam_answer,
 )
 
 ANSWER = {"question": "q", "answer": "the answer", "sources": [{"document_id": 1}]}
@@ -192,3 +194,47 @@ def test_create_quiz_turns_a_timeout_into_the_timeout_message():
             language="Swedish",
         )
     assert str(exc_info.value) == TOO_SLOW
+
+
+# ===== Förhöret, frågan och rättningen =====
+@pytest.mark.parametrize(
+    ("topic", "history"),
+    [("Bella", []), (None, [{"question": "Who is Bella?", "answer": "The boss"}])],
+)
+def test_get_exam_question_posts_the_choices_and_the_history(topic, history):
+    choices = {
+        "course": "python",
+        "topic": topic,
+        "language": "English",
+        "history": history,
+    }
+    body = {"question": "What does Bella want?", "source": {"document_id": 1}}
+    fake = FakeApi(body=body)
+    result = get_exam_question(make_client(fake), **choices)
+    request = fake.requests[0]
+    assert (request.method, request.url.path) == ("POST", "/exam/question")
+    assert json.loads(request.content) == choices
+    assert result == body
+
+
+def test_grade_exam_answer_points_out_the_source():
+    body = {"feedback": "World domination it is.", "verdict": "correct"}
+    fake = FakeApi(body=body)
+    result = grade_exam_answer(
+        make_client(fake),
+        question="What does Bella want?",
+        answer="The world",
+        source={"document_id": 4, "chunk_index": 2, "text": "Bella plots."},
+        language="English",
+    )
+    request = fake.requests[0]
+    assert (request.method, request.url.path) == ("POST", "/exam/grade")
+    # Källans text stannar på sidan, API't läser den ur Postgres
+    assert json.loads(request.content) == {
+        "question": "What does Bella want?",
+        "answer": "The world",
+        "document_id": 4,
+        "chunk_index": 2,
+        "language": "English",
+    }
+    assert result == body
