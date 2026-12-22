@@ -41,6 +41,15 @@
 # A7: Med ämne: varje fråga får rätt källa i omrankarens ordning, och alla fyra alternativ.
 # B7: Utan ämne: källan är en slumpad chunk ur Postgres, Chroma får ingen fråga.
 # C7: Tomt ämne, antal utanför gränserna och ett okänt språk ger 422 som pekar på fältet.
+#
+# Del 8: /exam/question och /exam/grade - En öppen fråga ut, sedan det skrivna svaret in
+# A8: Med ämne: frågan får rätt källa i omrankarens ordning, och sökningen gäller kursen.
+# B8: Ingen fråga från modellen ger None på både frågan och källan.
+# C8: Källans text ur Postgres, frågan och svaret når modellen, och omdömet kommer ut.
+# D8: En källa som saknas ger 404.
+# E8: Ett tomt svar och ett tecken över gränsen ger 422 som pekar på answer.
+# F8: Historiken når modellen, och ett okänt omdöme i den ger 422.
+# G8: Utan kurs söker både quizet och förhöret i alla kurser.
 
 import json
 from types import SimpleNamespace
@@ -61,8 +70,10 @@ from kms.api.main import (
 from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME, EMBEDDING_DIM, EMBEDDING_MODEL
 from kms.retrieval.rerank import RERANK_CANDIDATES
+from exam_fakes import exam_model
 from search_fakes import FakeClient, FakeCollection, FakeSession, make_chunk
 from kms.generation.agent import answer_agent
+from kms.generation.exam import grade_agent, question_agent
 from kms.generation.quiz import quiz_agent
 from pydantic_ai.models.test import TestModel
 from quiz_fakes import make_question, quiz_model
@@ -373,6 +384,19 @@ LOCKED_REQUESTS = {
     "search": ("GET", "/search", {"params": {"q": "silver layer"}}),
     "ask": ("POST", "/ask", {"json": {"question": "What is silver?"}}),
     "quiz": ("POST", "/quiz", {"json": {"course": "python", "topic": "Bella"}}),
+    "exam_question": ("POST", "/exam/question", {"json": {"course": "python"}}),
+    "exam_grade": (
+        "POST",
+        "/exam/grade",
+        {
+            "json": {
+                "question": "Who is Bella?",
+                "answer": "The boss",
+                "document_id": 1,
+                "chunk_index": 0,
+            }
+        },
+    ),
     "courses": ("GET", "/courses", {}),
 }
 
@@ -440,6 +464,7 @@ UNKNOWN_COURSE_REQUESTS = {
         },
     ),
     "quiz": ("POST", "/quiz", {"json": {"course": "no_such_course", "topic": "Bella"}}),
+    "exam_question": ("POST", "/exam/question", {"json": {"course": "no_such_course"}}),
 }
 
 
@@ -547,3 +572,142 @@ def test_quiz_invalid_field_returns_422(client, field, value):
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
+# ========== DEL 8: /EXAM - EN ÖPPEN FRÅGA OCH RÄTTNINGEN AV SVARET ==========
+#
+# A8:
+def test_exam_question_comes_with_its_source(answering_client, fakes):
+    texts = ["Bella eats.", "Bella sleeps.", "Bella plots."]
+    chunks = [make_chunk(i, text) for i, text in enumerate(texts)]
+    fakes.session = FakeSession(chunks)
+    fakes.collection = FakeCollection(
+        ids=[str(chunk.vector_id) for chunk in chunks], distances=[0.1, 0.2, 0.3]
+    )
+    answer = {"questions": [{"question": "Why does Bella plot?", "source": 1}]}
+
+    with question_agent.override(model=exam_model(answer)):
+        response = answering_client.post(
+            "/exam/question", json={"course": "python", "topic": "Bella"}
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["question"] == "Why does Bella plot?"
+    # Omrankarens ordning är Chromas baklänges: källa 1 är den sista texten
+    assert body["source"]["text"] == "Bella plots."
+    # De två numren som sidan skickar tillbaka med svaret
+    assert (body["source"]["document_id"], body["source"]["chunk_index"]) == (1, 2)
+    assert fakes.collection.queries[0]["where"] == {"courses": {"$contains": "python"}}
+
+
+# B8:
+def test_no_exam_question_gives_none(answering_client):
+    with question_agent.override(model=exam_model({"questions": []})):
+        response = answering_client.post("/exam/question", json={"course": "python"})
+
+    assert response.status_code == 200
+    assert response.json() == {"question": None, "source": None}
+
+
+# C8:
+@pytest.mark.parametrize(
+    ("answer", "language", "verdict"),
+    [("The boss", "English", "correct"), ("Vet inte", "Swedish", "incorrect")],
+)
+def test_exam_grade_reads_the_source_and_returns_the_verdict(
+    answering_client, fakes, answer, language, verdict
+):
+    prompts = []
+    grade = {"feedback": "Bella is the boss.", "verdict": verdict}
+
+    with grade_agent.override(model=exam_model(grade, prompts=prompts)):
+        response = answering_client.post(
+            "/exam/grade",
+            json={
+                "question": "Who is Bella?",
+                "answer": answer,
+                "document_id": 1,
+                "chunk_index": 0,
+                "language": language,
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == grade
+    assert fakes.chunk.content in prompts[0]
+    assert "Question: Who is Bella?" in prompts[0]
+    assert f"Student's answer: {answer}" in prompts[0]
+    assert prompts[0].endswith(f"Write the feedback in {language}.")
+
+
+# D8:
+def test_exam_grade_without_its_source_returns_404(answering_client, fakes):
+    fakes.session = FakeSession([])
+
+    response = answering_client.post(
+        "/exam/grade",
+        json={
+            "question": "Who is Bella?",
+            "answer": "The boss",
+            "document_id": 1,
+            "chunk_index": 99,
+        },
+    )
+
+    assert response.status_code == 404
+
+
+# E8:
+@pytest.mark.parametrize("answer", ["", "B" * 2001], ids=["empty", "too_long"])
+def test_exam_grade_invalid_answer_returns_422(client, answer):
+    response = client.post(
+        "/exam/grade",
+        json={
+            "question": "Who is Bella?",
+            "answer": answer,
+            "document_id": 1,
+            "chunk_index": 0,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "answer"]
+
+
+# F8:
+@pytest.mark.parametrize(("verdict", "expected"), [("correct", 200), ("perfect", 422)])
+def test_exam_question_takes_the_history(answering_client, verdict, expected):
+    prompts = []
+    turn = {
+        "question": "Who is Bella?",
+        "answer": "The boss",
+        "verdict": verdict,
+        "feedback": "Bella is the boss.",
+    }
+
+    with question_agent.override(model=exam_model({"questions": []}, prompts=prompts)):
+        response = answering_client.post(
+            "/exam/question", json={"course": "python", "history": [turn]}
+        )
+
+    assert response.status_code == expected
+    # Ett nekat anrop når aldrig modellen
+    assert len(prompts) == (expected == 200)
+    if prompts:
+        assert "Student's answer: The boss\nVerdict: correct" in prompts[0]
+
+
+# G8:
+@pytest.mark.parametrize("path", ["/quiz", "/exam/question"])
+def test_no_course_searches_every_course(answering_client, fakes, path):
+    with (
+        quiz_agent.override(model=quiz_model([], [])),
+        question_agent.override(model=exam_model({"questions": []}, {"questions": []})),
+    ):
+        with_topic = answering_client.post(path, json={"topic": "Bella"})
+        without_topic = answering_client.post(path, json={})
+
+    assert (with_topic.status_code, without_topic.status_code) == (200, 200)
+    # Bara anropet med ämne söker i Chroma, och då utan kursfilter
+    assert [query["where"] for query in fakes.collection.queries] == [None]

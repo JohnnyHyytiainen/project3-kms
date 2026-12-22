@@ -8,7 +8,9 @@ GET /health: endpoint to prove that the process starts - Liveness only.
 GET /courses: endpoint for the course list - Every course tag in Postgres, sorted. Requires X-API-Key
 GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
 POST /ask: endpoint for answers - Question in, the answer + its sources out. Reranked by Grunden. Requires X-API-Key
-POST /quiz: endpoint for a quiz - A course and maybe a topic in, questions with answers + their sources out. Requires X-API-Key
+POST /quiz: endpoint for a quiz - Maybe a course and a topic in, questions with answers + their sources out. Requires X-API-Key
+POST /exam/question: endpoint for an exam - Maybe a course and a topic in, ONE open question + its source out. Requires X-API-Key
+POST /exam/grade: endpoint for the grading - The question, its source and the written answer in, feedback + verdict out. Requires X-API-Key
 """
 
 from collections.abc import Iterator
@@ -36,6 +38,12 @@ from kms.embedding.embed import (
     require_embedding_ready,
 )
 from kms.generation.agent import generate_answer
+from kms.generation.exam import (
+    ExamGrade,
+    generate_exam_grade,
+    generate_exam_question,
+)
+from kms.generation.exam_instructions import ExamTurn
 from kms.generation.quiz import generate_quiz
 from kms.retrieval.random_chunks import random_hits
 from kms.retrieval.rerank import (
@@ -45,13 +53,16 @@ from kms.retrieval.rerank import (
     rerank,
 )
 from kms.retrieval.search import SearchHit, search
+from kms.retrieval.source_chunk import get_source
 
 
 # ===== CONSTANTS =====
 # Källor till quizagent, fler än ställda frågor om source utan innehåll väljs
 # Random chunks är inte valda efter content därför 2x TOPIC_SOURCES
+# Språk är begränsat till Svenska + Engelska först
 TOPIC_SOURCES = 10
 RANDOM_SOURCES = 20
+Language = Literal["Swedish", "English"]
 
 
 # ===== 1: Klienterna skapas EN GÅNG när servern startar =====
@@ -210,18 +221,19 @@ class AskResponse(BaseModel):
     sources: list[RerankedHit]
 
 
-# Body till /quiz-endpointen. Ett quiz gäller EN kurs
+# Body till /quiz-endpointen. Ett quiz gäller EN kurs eller alla
 class QuizRequest(BaseModel):
-    course: str = Field(description="The course the questions come from")
+    course: str | None = Field(
+        default=None,
+        description="The course the questions come from. None draws from EVERY course",
+    )
     topic: str | None = Field(
         default=None,
         min_length=1,
         description="What the questions are about. None draws random parts of the course",
     )
     count: int = Field(default=5, ge=1, le=10, description="The number of questions")
-    # Literal: bara de här två värdena godkänns, allt annat == status 422
-    # Begränsad till Svenska + Engelska först
-    language: Literal["Swedish", "English"] = "Swedish"
+    language: Language = "Swedish"
 
 
 # EN fråga på väg ut - alternativen är random och källan ligger i frågan
@@ -235,9 +247,46 @@ class QuizItem(BaseModel):
 
 
 class QuizResponse(BaseModel):
-    course: str
+    course: str | None
     topic: str | None
     questions: list[QuizItem]
+
+
+# Body till /exam/question-endpointen. Ett förhör gäller EN kurs eller alla
+class ExamQuestionRequest(BaseModel):
+    course: str | None = Field(
+        default=None,
+        description="The course the question comes from. None draws from EVERY course",
+    )
+    topic: str | None = Field(
+        default=None,
+        min_length=1,
+        description="What the question is about. None draws random parts of the course",
+    )
+    language: Language = "Swedish"
+    # Taket håller nere prompten i ett långt förhör
+    history: list[ExamTurn] = Field(
+        default=[],
+        max_length=30,
+        description="The earlier turns of the exam, the oldest first",
+    )
+
+
+class ExamQuestionResponse(BaseModel):
+    # Båda är None när kursen inte täcker ämnet
+    question: str | None
+    source: RerankedHit | SearchHit | None
+
+
+# Body till /exam/grade-endpointen. Källan pekas ut med de två numren ur /exam/question
+class ExamGradeRequest(BaseModel):
+    question: str = Field(min_length=1, description="The question from /exam/question")
+    answer: str = Field(
+        min_length=1, max_length=2000, description="The answer the student wrote"
+    )
+    document_id: int = Field(description="document_id of the question's source")
+    chunk_index: int = Field(description="chunk_index of the question's source")
+    language: Language = "Swedish"
 
 
 # ===== HEALTH ENDPOINT =====
@@ -327,6 +376,36 @@ def ask_endpoint(
     return AskResponse(question=body.question, answer=answer, sources=hits)
 
 
+# ===== KÄLLORNA TILL QUIZ OCH FÖRHÖR =====
+def find_course_sources(
+    course: str | None,
+    topic: str | None,
+    *,
+    session: Session,
+    openai_client: OpenAI,
+    collection: Collection,
+    rerank_client: httpx2.Client,
+) -> list[SearchHit]:
+    """
+    The sources for questions from ONE course, or from EVERY course when it is None.
+
+    WITH a topic, the sources are found the same way as in /ask,
+    WITHOUT a topic they are randomized chunks.
+    """
+    if not topic:
+        return random_hits(course, RANDOM_SOURCES, session=session)
+    # Samma väg in som /ask, ämnet tar frågans plats
+    candidates = search(
+        topic,
+        RERANK_CANDIDATES,
+        session=session,
+        openai_client=openai_client,
+        collection=collection,
+        courses=None if course is None else [course],
+    )
+    return rerank(topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
+
+
 # ===== QUIZ ENDPOINT =====
 @app.post("/quiz", dependencies=[Depends(require_api_key)])
 def quiz_endpoint(
@@ -338,28 +417,24 @@ def quiz_endpoint(
     known_courses: CourseTagsDep,
 ) -> QuizResponse:
     """
-    Writes a multi-choice quiz from ONE course.
+    Writes a multi-choice quiz from ONE course, or from EVERY course.
 
     WITH a topic, the sources are found the the same way as in /ask,
-    WITHOUT a topic they are randomized chunks from the course.
+    WITHOUT a topic they are randomized chunks.
 
     The list of questions can be SHORTER than the count and empty
     when the course does not cover the topic.
     """
-    require_known_courses([body.course], known_courses)
-    if body.topic:
-        # Samma väg in som /ask, ämnet tar frågans plats
-        candidates = search(
-            body.topic,
-            RERANK_CANDIDATES,
-            session=session,
-            openai_client=openai_client,
-            collection=collection,
-            courses=[body.course],
-        )
-        hits = rerank(body.topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
-    else:
-        hits = random_hits(body.course, RANDOM_SOURCES, session=session)
+    if body.course is not None:
+        require_known_courses([body.course], known_courses)
+    hits = find_course_sources(
+        body.course,
+        body.topic,
+        session=session,
+        openai_client=openai_client,
+        collection=collection,
+        rerank_client=rerank_client,
+    )
 
     questions = generate_quiz(
         hits, count=body.count, language=body.language, topic=body.topic
@@ -378,4 +453,54 @@ def quiz_endpoint(
             )
             for q in questions
         ],
+    )
+
+
+# ===== EXAM ENDPOINTS =====
+@app.post("/exam/question", dependencies=[Depends(require_api_key)])
+def exam_question_endpoint(
+    body: ExamQuestionRequest,
+    session: SessionDep,
+    openai_client: EmbeddingClientDep,
+    collection: CollectionDep,
+    rerank_client: RerankerClientDep,
+    known_courses: CourseTagsDep,
+) -> ExamQuestionResponse:
+    """
+    Writes ONE open question from ONE course or from EVERY course,
+    using the source it is built on.
+    The sources are found the same way as in /quiz.
+    """
+    if body.course is not None:
+        require_known_courses([body.course], known_courses)
+    hits = find_course_sources(
+        body.course,
+        body.topic,
+        session=session,
+        openai_client=openai_client,
+        collection=collection,
+        rerank_client=rerank_client,
+    )
+    question = generate_exam_question(
+        hits, language=body.language, topic=body.topic, history=body.history
+    )
+    if question is None:
+        return ExamQuestionResponse(question=None, source=None)
+    return ExamQuestionResponse(
+        question=question.question, source=hits[question.source - 1]
+    )
+
+
+@app.post("/exam/grade", dependencies=[Depends(require_api_key)])
+def exam_grade_endpoint(body: ExamGradeRequest, session: SessionDep) -> ExamGrade:
+    """
+    Grades the students answer against the source of the question.
+    The text of the source is read from Postgres.
+    """
+    hit = get_source(body.document_id, body.chunk_index, session=session)
+    # Indexet kan ha byggts om mellan frågan och svaret
+    if hit is None:
+        raise HTTPException(status_code=404, detail="The source does not exist")
+    return generate_exam_grade(
+        hit, question=body.question, answer=body.answer, language=body.language
     )

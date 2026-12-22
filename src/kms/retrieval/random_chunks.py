@@ -19,35 +19,35 @@ from kms.retrieval.search import SearchHit
 MIN_CHARS = 200
 
 
-def random_hits(course: str, count: int, *, session: Session) -> list[SearchHit]:
+def random_hits(course: str | None, count: int, *, session: Session) -> list[SearchHit]:
     """
     Draws up to count random chunks from the course material, with at least MIN_CHARS characters.
+    None as course draws from every course.
     Exercise files are left out on purpose, they hold tasks to solve.
     Transcripts are left to the quizzes with a topic,
     where the search picks the parts that match.
 
     Returns the same form as search(), ranked in the order they were drawn.
     """
-    # Dokumenten som finns i kursen. Ett dokument med två filer i kursen räknas en gång
-    document_ids = (
-        select(SourceFile.document_id)
-        .join(SourceFile.course)
-        .where(Course.course_tag == course)
-    )
     statement = (
         select(Chunk)
         .join(Chunk.document)
         .where(
-            Chunk.document_id.in_(document_ids),
             Document.source_type != "transcript",
             Document.filename.not_ilike("exercise%"),
             Chunk.char_count >= MIN_CHARS,
         )
-        # Postgres slumpar ordningen, limit tar de första
-        .order_by(func.random())
-        .limit(count)
     )
-    chunks = session.execute(statement).scalars()
+    if course is not None:
+        # Dokumenten som finns i kursen. Ett dokument med två filer i kursen räknas en gång
+        document_ids = (
+            select(SourceFile.document_id)
+            .join(SourceFile.course)
+            .where(Course.course_tag == course)
+        )
+        statement = statement.where(Chunk.document_id.in_(document_ids))
+    # Postgres slumpar ordningen, limit tar de första
+    chunks = session.execute(statement.order_by(func.random()).limit(count)).scalars()
     return [
         SearchHit(
             rank=rank,

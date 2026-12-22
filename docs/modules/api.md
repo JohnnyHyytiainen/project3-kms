@@ -1,12 +1,12 @@
 # API
 
-The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has five endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
+The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has seven endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, and the five endpoints |
+| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, `find_course_sources()`, and the seven endpoints |
 | `src/kms/config.py` | `Settings`, read from `.env` with pydantic-settings, and the one instance `settings` that every module imports. `database_url` builds the Postgres address in one place |
 
 ## Endpoints
@@ -17,9 +17,11 @@ The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py
 | `GET /courses` | yes | Nothing | `courses`: every course tag in Postgres, sorted |
 | `GET /search` | yes | `q`, the question, `k`, 1 to 20, default 5, and `courses`, optional, repeated once per course | `question` and `hits`: the `k` nearest chunks in ChromaDB's order |
 | `POST /ask` | yes | JSON body with `question`, `k`, 1 to 20, default 5, and `courses`, an optional list | `question`, `answer` and `sources`: the `k` hits that reached the answer model, after reranking |
-| `POST /quiz` | yes | JSON body with `course`, `topic`, optional, `count`, 1 to 10, default 5, and `language`, `Swedish` (default) or `English` | `course`, `topic` and `questions`: multiple-choice questions, each with four shuffled `options`, `correct_answer`, `explanation` and its `source` |
+| `POST /quiz` | yes | JSON body with `course` and `topic`, both optional, `count`, 1 to 10, default 5, and `language`, `Swedish` (default) or `English` | `course`, `topic` and `questions`: multiple-choice questions, each with four shuffled `options`, `correct_answer`, `explanation` and its `source` |
+| `POST /exam/question` | yes | JSON body with `course` and `topic`, both optional, `language`, and `history`, the earlier turns of the exam, at most 30 | `question` and its `source`, both `null` when there is no question |
+| `POST /exam/grade` | yes | JSON body with `question`, `answer`, 1 to 2000 characters, `document_id` and `chunk_index` of the question's source, and `language` | `feedback` and `verdict`: `correct`, `partly correct` or `incorrect` |
 
-Without `courses`, `/search` and `/ask` search every course. A course that is not in Postgres gives 422, and the message names it.
+Without `courses`, `/search` and `/ask` search every course, and `/quiz` and `/exam/question` do the same without `course`. A course that is not in Postgres gives 422, and the message names it.
 
 Interactive docs are on `/docs`. Examples with `curl` are in [commands.md](../commands.md#5-api).
 
@@ -40,14 +42,35 @@ POST /ask with X-API-Key
 ```
 POST /quiz with X-API-Key
   -> require_api_key(): compared with KMS_API_KEY, otherwise 401
-  -> require_known_courses(): the course is in Postgres, otherwise 422
-  -> with a topic: search() and rerank(), the 10 best chunks
-     without a topic: random_hits(), 20 random chunks from the course
+  -> require_known_courses(): a chosen course is in Postgres, otherwise 422
+  -> find_course_sources()
+     with a topic: search() and rerank(), the 10 best chunks
+     without a topic: random_hits(), 20 random chunks
   -> generate_quiz(): one call to the answer model, two when the first answer is refused
   -> QuizResponse: the questions, with their options in random order
 ```
 
 The list of questions can be shorter than `count`, and it is empty when the course does not cover the topic. An answer refused twice gives 500.
+
+## One turn in an exam, in order
+
+```
+POST /exam/question with X-API-Key
+  -> require_api_key() and require_known_courses(), the same as /quiz
+  -> find_course_sources(), the same as /quiz
+  -> generate_exam_question(): one call to the answer model, with the earlier turns in the prompt
+  -> ExamQuestionResponse: the question and its source
+
+the student writes an answer
+
+POST /exam/grade with X-API-Key
+  -> require_api_key()
+  -> get_source(): the text of the question's source from Postgres, otherwise 404
+  -> generate_exam_grade(): one call to the answer model
+  -> ExamGrade: the feedback and the verdict
+```
+
+The page keeps the turns and sends them back as `history`, so the API stores nothing about an exam.
 
 ## Startup
 
@@ -85,4 +108,6 @@ In the container, `uvicorn` serves the app on port 8000. See [commands.md](../co
 - **A chosen course is checked against Postgres.** `get_course_tags()` is a dependency like the session, so tests swap it with `app.dependency_overrides`. An unknown course stops the request before any call to ChromaDB or Grunden.ai.
 - **`/quiz` returns the correct answers together with the questions.** The page corrects an answer by comparing two texts, with no call per question. The page runs on the server, so an answer reaches the browser when the view draws it.
 - **The options are shuffled in the API.** The view reruns on every click, and the order stays the same because it is part of the saved quiz.
+- **The exam lives on the page.** Each call to `/exam/question` carries the earlier turns, and the API needs no session or table for them. The limits of 30 turns and 2000 characters per answer keep the size of the prompts down.
+- **`/exam/grade` reads the source from Postgres.** The page sends the two numbers that identify the chunk, so the answer is judged against the stored text. A rebuild between the question and the answer can remove the chunk, which gives 404.
 - **One API key for the whole API.** The KMS is one service with one kind of user, so a key in a header covers it. Per-user keys are a known limitation, see [db](db.md#known-limitations).

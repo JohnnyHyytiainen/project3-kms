@@ -129,12 +129,17 @@ with st.sidebar:
     except ApiError as exc:
         st.error(str(exc))
         course_list = []
-    # Ett quiz gäller EN kurs. Tom kurslista ger course = None
-    course = st.selectbox("Course", options=course_list)
-    topic = st.text_input("Topic (optional)", placeholder="Random parts of the course")
+    # Ingen vald kurs ger None, API't tar då alla kurser
+    course = st.selectbox(
+        "Course (optional)",
+        options=course_list,
+        index=None,
+        placeholder="All courses",
+    )
+    topic = st.text_input("Topic (optional)", placeholder="Random parts")
     language = st.radio("Language", options=LANGUAGES, horizontal=True)
     # låst knapp tills det finns en kurs att fråga om
-    start = st.button("Create quiz", type="primary", disabled=course is None)
+    start = st.button("Create quiz", type="primary", disabled=not course_list)
 
 
 # ===== 3: Körs endast i den run där knappen klickades =====
@@ -144,7 +149,7 @@ if start:
             result = create_quiz(
                 client,
                 course=course,
-                # Tom ruta blir None, API't tar random delar av kursen
+                # Tom ruta blir None, API't tar random delar
                 topic=topic.strip() or None,
                 count=NUM_QUESTIONS,
                 language=language,
@@ -163,7 +168,9 @@ if start:
 # ===== 4: Vad som ritas avgörs av det sparade quizet =====
 quiz = st.session_state.get("quiz")
 if quiz is None:
-    st.info("Choose a course in the sidebar and create a small quiz.")
+    st.info(
+        "Choose a course and a topic, or leave them empty, and create a small quiz."
+    )
 elif not quiz["questions"]:
     st.info(
         "No questions could be written from this material. Try another topic or call your parents."

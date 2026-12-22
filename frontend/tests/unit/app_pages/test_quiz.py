@@ -94,7 +94,7 @@ def test_page_loads_with_the_courses_and_without_a_quiz(quiz_calls, fake_courses
 # ===== 5: Valen skickas, ett tomt ämne blir None =====
 @pytest.mark.parametrize(
     ("course", "topic", "sent_topic", "language"),
-    [("sql", "  Bella ", "Bella", "English"), ("linux", "   ", None, "Swedish")],
+    [("sql", "  Bella ", "Bella", "English"), (None, "   ", None, "Swedish")],
 )
 def test_choices_are_sent_to_the_api(quiz_calls, course, topic, sent_topic, language):
     at = run_page()
