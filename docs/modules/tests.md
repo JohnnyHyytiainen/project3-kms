@@ -11,17 +11,19 @@ tests/unit/
 ├─ conftest.py               settings, blocks and shared fixtures for every test
 ├─ search_fakes.py           fakes shared by retrieval/ and api/
 ├─ quiz_fakes.py             fakes shared by generation/ and api/
+├─ exam_fakes.py             fakes shared by generation/ and api/
 ├─ test_hashing.py
 ├─ api/                      test_api.py
 ├─ embedding/                test_embedding.py
 ├─ evaluation/               test_harness.py, test_answers_evaluation.py
 ├─ extraction/               chunker, cleaning, extract, ocr, transcript, pdf_extractor
-├─ generation/               test_agent.py, test_agent_instructions.py, test_quiz.py
+├─ generation/               test_agent.py, test_agent_instructions.py, test_exam.py, test_quiz.py
 ├─ ingestion/                test_ingestion.py
-└─ retrieval/                test_random_chunks.py, test_rerank.py, test_retrieval_search.py
+└─ retrieval/                conftest.py, test_random_chunks.py, test_rerank.py, test_retrieval_search.py,
+                             test_source_chunk.py
 ```
 
-`frontend/tests/unit/` mirrors `kms_frontend` the same way: `test_api_client.py`, `test_app.py`, `test_components.py` and `test_config.py`, and one file per view in `app_pages/`, `test_ask.py` and `test_quiz.py`. Its `conftest.py` gives every test its own settings, empty caches and a fake course list.
+`frontend/tests/unit/` mirrors `kms_frontend` the same way: `test_api_client.py`, `test_app.py`, `test_components.py` and `test_config.py`, and one file per view in `app_pages/`, `test_ask.py`, `test_exam.py` and `test_quiz.py`. Its `conftest.py` gives every test its own settings, empty caches and a fake course list.
 
 ## What `conftest.py` sets up
 
@@ -42,7 +44,8 @@ tests/unit/
 | Reranking | `httpx2.MockTransport` given to the client as `transport=` |
 | Answer agent | `answer_agent.override(model=TestModel())` or a `FunctionModel` |
 | Quiz agent | `quiz_agent.override(model=...)` with `quiz_model()`, a `FunctionModel` that hands out one list of questions per call |
-| Random chunks | The SQL conditions run against rows in a SQLite database in memory |
+| Exam agents | `question_agent.override(model=...)` and `grade_agent.override(model=...)` with `exam_model()`, which hands out one answer per call |
+| Random chunks and the source of a grade | The SQL conditions run against rows in a SQLite database in memory. `retrieval/conftest.py` gives these tests a `session` with every table |
 | API | `TestClient` with `app.dependency_overrides` in a fixture that clears them after each test. Startup is tested with `with TestClient(app)` |
 | Question page | `AppTest` from Streamlit, with the functions of the API client replaced |
 
