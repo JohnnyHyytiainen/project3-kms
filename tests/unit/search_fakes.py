@@ -63,13 +63,19 @@ class FakeCollection:
 
 
 class FakeResult:
-    """What session.execute() returns. search() only calls .scalars() on it."""
+    """
+    What session.execute() returns.
+    search() calls .scalars() on it, get_source() calls .scalar_one_or_none().
+    """
 
     def __init__(self, rows):
         self.rows = rows
 
     def scalars(self):
         return iter(self.rows)
+
+    def scalar_one_or_none(self):
+        return self.rows[0] if self.rows else None
 
 
 class FakeSession:
