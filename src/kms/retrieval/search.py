@@ -25,7 +25,8 @@ from kms.embedding.embed import course_tags_for, embed_texts
 # Samma form är det som Streamlit och eval-harness kommer att läsa.
 class SearchHit(BaseModel):
     rank: int  # 1 = närmast frågan
-    distance: float  # Cosinusavstånd, 1 - cosine. Lägre "poäng" == närmare
+    # Cosinusavstånd, 1 - cosine. Lägre "poäng" == närmare. None för en slumpad chunk
+    distance: float | None
     text: str  # Chunkens text ur Postgres
     document_id: int
     chunk_index: int
