@@ -2,42 +2,25 @@
 # Kod: Engelska
 # Kommentarer: Svenska
 #
-# Villkoren sitter i SQL-frågan, därför körs den mot en riktig databas: SQLite i minnet.
+# Villkoren sitter i SQL queryn därför körs den mot en riktig databas,
+# SQLite in memory, fixturen session ur conftest.py i samma folder.
 #
-# A1: Bara kursens slides och markdown med minst MIN_CHARS tecken kommer med.
-# B1: count är ett tak, och träffarna numreras från 1.
+# A1: Bara kursens slides och markdown med MIN_CHARS tecken kommer med.
+# B1: count är ett tak, träffarna numreras från 1.
 # C1: Ett dokument med två filer i samma kurs ger varje chunk en gång.
 
 import uuid
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import Session
 
-from kms.db.models import Base, Chunk, Course, Document, DocumentStatus, SourceFile
+from kms.db.models import Chunk, Course, Document, DocumentStatus, SourceFile
 from kms.retrieval.random_chunks import MIN_CHARS, random_hits
 
 
-# chunks har en JSONB-kolumn, SQLite skapar den som JSON
-@compiles(JSONB, "sqlite")
-def jsonb_as_json(element, compiler, **kwargs):
-    return "JSON"
-
-
-@pytest.fixture
-def session():
-    """An empty SQLite database in memory with every table, one per test."""
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    with Session(engine) as session:
-        yield session
-    engine.dispose()
-
-
 def add_document(session, filename, source_type, course, *, lengths, files=1):
-    """One document in the course, with one chunk per length and one row per file on disk."""
+    """
+    One document in the course, with one chunk per length and one row per file on disk.
+    """
     document = Document(
         filename=filename,
         source_type=source_type,
@@ -64,12 +47,12 @@ def add_document(session, filename, source_type, course, *, lengths, files=1):
 def test_only_long_slides_and_markdown_from_the_course(session):
     python = Course(course_tag="python")
     ai_ops = Course(course_tag="ai_ops")
-    # Gränsen: MIN_CHARS kommer med, ett tecken kortare faller bort
+    # GRÄNS: MIN_CHARS kommer med ett tecken kortare faller bort
     add_document(
         session, "slides_bella.pdf", "pdf", python, lengths=[MIN_CHARS, MIN_CHARS - 1]
     )
     add_document(session, "README.md", "markdown", python, lengths=[500])
-    # Allt nedanför ska väljas bort: transkript, övning och en annan kurs
+    # Allt nedanför ska väljas bort - transkript, övning och en annan kurs
     add_document(session, "bella_lesson.md", "transcript", python, lengths=[500])
     add_document(session, "Exercise_1.md", "markdown", python, lengths=[500])
     add_document(session, "slides_rabbits.pdf", "pdf", ai_ops, lengths=[500])
