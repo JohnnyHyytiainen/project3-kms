@@ -120,3 +120,27 @@ def get_courses(client: httpx.Client) -> list[str]:
     """
     # API't svarar med {"courses": [course x....]}, sidan behöver BARA själva listan
     return _request(client, "GET", "/courses")["courses"]
+
+
+# ===== 5: Ett quiz via /quiz-endpoint =====
+def create_quiz(
+    client: httpx.Client,
+    *,
+    course: str,
+    topic: str | None,
+    count: int,
+    language: str,
+) -> dict[str, Any]:
+    """
+    Sends the choices to POST /quiz endpoint and returns the questions,
+    each with its own options, correct answer, explanation and source.
+    topic = None gives questions from RANDOM parts of the course.
+
+    Raises an ApiError with msg for the user if no usable answer is returned.
+    """
+    return _request(
+        client,
+        "POST",
+        "/quiz",
+        json={"course": course, "topic": topic, "count": count, "language": language},
+    )

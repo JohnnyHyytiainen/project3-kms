@@ -45,6 +45,8 @@ def test_quiz_view_opens_from_the_menu():
 
     assert not at.exception
     assert not at.chat_input
+    # Knappen finns endast i quizvyn
+    assert at.button[0].label == "Create quiz"
 
 
 # ===== 4: Fel config ska syns på båda sidorna =====
@@ -58,6 +60,6 @@ def test_bad_setting_shows_on_every_view(monkeypatch, name, value):
     assert name in at.exception[0].value
     assert not at.chat_input
 
-    # Förhöret hämtar ingen klient själv, så felet ska kommer från ramen
+    # Ramen hämtar klienten före vyn, så felet syns även här
     at.switch_page(QUIZ).run()
     assert name in at.exception[0].value

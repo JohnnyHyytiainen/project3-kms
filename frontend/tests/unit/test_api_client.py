@@ -3,7 +3,8 @@
 # Kommentarer: Svenska
 
 """
-Tests for kms_frontend.api_client. httpx.MockTransport plays the API: no server, no network.
+Tests for kms_frontend.api_client.
+httpx.MockTransport for mocked API, no server, no network.
 """
 
 import json
@@ -11,11 +12,17 @@ import json
 import httpx
 import pytest
 
-from kms_frontend.api_client import ApiError, ask, build_client, get_courses
+from kms_frontend.api_client import (
+    ApiError,
+    ask,
+    build_client,
+    create_quiz,
+    get_courses,
+)
 
 ANSWER = {"question": "q", "answer": "the answer", "sources": [{"document_id": 1}]}
 
-# Sidans meningar till användaren, samma text som i api_client.py
+# Sidans meningar till user samma text som i api_client.py
 MISCONFIGURED = "Page is not correctly configured. Please contact an administrator + your loved ones."
 NOT_ACCEPTED = "Query was not accepted. Write a new one and try again."
 SERVER_ERROR = (
@@ -26,9 +33,12 @@ TOO_SLOW = "Answer took too long. Try again."
 UNREACHABLE = "API can't be reached right now."
 
 
-# ===== 1: Attrappen spelar APIt och sparar varje request den får =====
+# ===== 1: Mocked API, sparar varje request den får =====
 class FakeApi:
-    """Answers with the given status and body, or raises the given error. Checks nothing."""
+    """
+    Answers with the given status and body, or raises the given error.
+    Checks nothing.
+    """
 
     def __init__(
         self,
@@ -52,11 +62,13 @@ class FakeApi:
 def make_client(
     fake: FakeApi, api_key: str = "key", timeout: float = 5.0
 ) -> httpx.Client:
-    """The real build_client, with the fake API as transport."""
+    """
+    The real build_client, with the fake API as transport.
+    """
     return build_client("http://kms.test", api_key, timeout, httpx.MockTransport(fake))
 
 
-# ===== 2: Det klienten skickar: två värden var, inget av dem standardvärdet =====
+# ===== 2: Det klienten skickar, två värden var, inget av dom är standardvärdet =====
 @pytest.mark.parametrize("api_key", ["key-one", "key-two"])
 def test_build_client_sends_the_key_in_x_api_key(api_key):
     fake = FakeApi(body=ANSWER)
@@ -67,7 +79,7 @@ def test_build_client_sends_the_key_in_x_api_key(api_key):
 @pytest.mark.parametrize("timeout", [3.5, 42.0])
 def test_build_client_sets_the_timeout(timeout):
     client = make_client(FakeApi(), timeout=timeout)
-    # timeout gäller väntan på svaret, anslutningen har sin egen fasta gräns
+    # timeout gäller för väntan på svaret, anslutningen har egen fast cap
     assert client.timeout.read == timeout
     assert client.timeout.connect == 5.0
 
@@ -90,7 +102,8 @@ def test_ask_posts_question_k_and_courses_to_ask(question, k, courses):
 
 
 def test_ask_without_courses_sends_null():
-    # Standardvärdet None blir null i body, och API't ska då automatiskt söka i ALLA kurser
+    # Standardvärdet None ska bli null i body
+    # Null i body == API ska automatiskt söka i ALLA kurser
     fake = FakeApi(body=ANSWER)
     ask(make_client(fake), "q", 5)
     assert json.loads(fake.requests[0].content)["courses"] is None
@@ -146,3 +159,36 @@ def test_get_courses_turns_an_error_status_into_a_message_for_the_user():
     with pytest.raises(ApiError) as exc_info:
         get_courses(make_client(FakeApi(status=500)))
     assert str(exc_info.value) == SERVER_ERROR
+
+
+# ===== 6: QUIZET =====
+@pytest.mark.parametrize(
+    "choices",
+    [
+        {"course": "python", "topic": "Bella", "count": 6, "language": "English"},
+        # Utan ämne - topic == null, och API't slumpar alla källorna
+        {"course": "sql", "topic": None, "count": 9, "language": "Swedish"},
+    ],
+)
+def test_create_quiz_posts_the_choices_and_returns_the_body(choices):
+    body = {"questions": [{"question": "What kind of animal is Bella?"}]}
+    fake = FakeApi(body=body)
+    result = create_quiz(make_client(fake), **choices)
+    request = fake.requests[0]
+    assert request.method == "POST"
+    assert request.url.path == "/quiz"
+    assert json.loads(request.content) == choices
+    assert result == body
+
+
+def test_create_quiz_turns_a_timeout_into_the_timeout_message():
+    # Samma failure path som ask(), genom _request funktionen
+    with pytest.raises(ApiError) as exc_info:
+        create_quiz(
+            make_client(FakeApi(error=httpx.ReadTimeout)),
+            course="python",
+            topic=None,
+            count=5,
+            language="Swedish",
+        )
+    assert str(exc_info.value) == TOO_SLOW

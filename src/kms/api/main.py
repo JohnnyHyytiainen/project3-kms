@@ -8,12 +8,14 @@ GET /health: endpoint to prove that the process starts - Liveness only.
 GET /courses: endpoint for the course list - Every course tag in Postgres, sorted. Requires X-API-Key
 GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
 POST /ask: endpoint for answers - Question in, the answer + its sources out. Reranked by Grunden. Requires X-API-Key
+POST /quiz: endpoint for a quiz - A course and maybe a topic in, questions with answers + their sources out. Requires X-API-Key
 """
 
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+import random
 import secrets
-from typing import Annotated
+from typing import Annotated, Literal
 
 from chromadb.api.models.Collection import Collection
 import logfire
@@ -34,6 +36,8 @@ from kms.embedding.embed import (
     require_embedding_ready,
 )
 from kms.generation.agent import generate_answer
+from kms.generation.quiz import generate_quiz
+from kms.retrieval.random_chunks import random_hits
 from kms.retrieval.rerank import (
     RERANK_CANDIDATES,
     RerankedHit,
@@ -41,6 +45,13 @@ from kms.retrieval.rerank import (
     rerank,
 )
 from kms.retrieval.search import SearchHit, search
+
+
+# ===== CONSTANTS =====
+# Källor till quizagent, fler än ställda frågor om source utan innehåll väljs
+# Random chunks är inte valda efter content därför 2x TOPIC_SOURCES
+TOPIC_SOURCES = 10
+RANDOM_SOURCES = 20
 
 
 # ===== 1: Klienterna skapas EN GÅNG när servern startar =====
@@ -199,7 +210,37 @@ class AskResponse(BaseModel):
     sources: list[RerankedHit]
 
 
-# HEALTH ENDPOINT
+# Body till /quiz-endpointen. Ett quiz gäller EN kurs
+class QuizRequest(BaseModel):
+    course: str = Field(description="The course the questions come from")
+    topic: str | None = Field(
+        default=None,
+        min_length=1,
+        description="What the questions are about. None draws random parts of the course",
+    )
+    count: int = Field(default=5, ge=1, le=10, description="The number of questions")
+    # Literal: bara de här två värdena godkänns, allt annat == status 422
+    # Begränsad till Svenska + Engelska först
+    language: Literal["Swedish", "English"] = "Swedish"
+
+
+# EN fråga på väg ut - alternativen är random och källan ligger i frågan
+class QuizItem(BaseModel):
+    question: str
+    options: list[str]
+    correct_answer: str
+    explanation: str
+    # Med ämne kommer källan från reranker, utan ämne är det en random chunk
+    source: RerankedHit | SearchHit
+
+
+class QuizResponse(BaseModel):
+    course: str
+    topic: str | None
+    questions: list[QuizItem]
+
+
+# ===== HEALTH ENDPOINT =====
 @app.get("/health")
 def health_endpoint() -> dict[str, str]:
     """
@@ -209,7 +250,7 @@ def health_endpoint() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# COURSES ENDPOINT
+# ===== COURSES ENDPOINT =====
 @app.get("/courses", dependencies=[Depends(require_api_key)])
 def courses_endpoint(course_tags: CourseTagsDep) -> CoursesResponse:
     """
@@ -218,7 +259,7 @@ def courses_endpoint(course_tags: CourseTagsDep) -> CoursesResponse:
     return CoursesResponse(courses=course_tags)
 
 
-# SEARCH ENDPOINT
+# ===== SEARCH ENDPOINT =====
 @app.get("/search", dependencies=[Depends(require_api_key)])
 def search_endpoint(
     q: Annotated[str, Query(min_length=1, description="The question")],
@@ -252,7 +293,7 @@ def search_endpoint(
     return SearchResponse(question=q, hits=hits)
 
 
-# ASK ENDPOINT
+# ===== ASK ENDPOINT =====
 # Param heter body och inte request då request redan betyder något annat.
 @app.post("/ask", dependencies=[Depends(require_api_key)])
 def ask_endpoint(
@@ -284,3 +325,57 @@ def ask_endpoint(
     # Frågan och träffarna(hits) till svarsmodellen
     answer = generate_answer(body.question, hits)
     return AskResponse(question=body.question, answer=answer, sources=hits)
+
+
+# ===== QUIZ ENDPOINT =====
+@app.post("/quiz", dependencies=[Depends(require_api_key)])
+def quiz_endpoint(
+    body: QuizRequest,
+    session: SessionDep,
+    openai_client: EmbeddingClientDep,
+    collection: CollectionDep,
+    rerank_client: RerankerClientDep,
+    known_courses: CourseTagsDep,
+) -> QuizResponse:
+    """
+    Writes a multi-choice quiz from ONE course.
+
+    WITH a topic, the sources are found the the same way as in /ask,
+    WITHOUT a topic they are randomized chunks from the course.
+
+    The list of questions can be SHORTER than the count and empty
+    when the course does not cover the topic.
+    """
+    require_known_courses([body.course], known_courses)
+    if body.topic:
+        # Samma väg in som /ask, ämnet tar frågans plats
+        candidates = search(
+            body.topic,
+            RERANK_CANDIDATES,
+            session=session,
+            openai_client=openai_client,
+            collection=collection,
+            courses=[body.course],
+        )
+        hits = rerank(body.topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
+    else:
+        hits = random_hits(body.course, RANDOM_SOURCES, session=session)
+
+    questions = generate_quiz(
+        hits, count=body.count, language=body.language, topic=body.topic
+    )
+    return QuizResponse(
+        course=body.course,
+        topic=body.topic,
+        questions=[
+            QuizItem(
+                question=q.question,
+                # ett sample med k=4 ger alla fyra i en ny och random ordning sen
+                options=random.sample([q.correct_answer, *q.wrong_answers], k=4),
+                correct_answer=q.correct_answer,
+                explanation=q.explanation,
+                source=hits[q.source - 1],
+            )
+            for q in questions
+        ],
+    )

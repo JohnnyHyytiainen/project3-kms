@@ -36,6 +36,11 @@
 # A6: /courses ska lämnar ut kurserna ur beroendet i samma ordning
 # B6: Okänd kurs ska ge statuskod 422 på /search-endpoint och /ask-endpoint, felet namnger kursen och query ska aldrig nå Chroma
 # C6: Kända ska nå Chroma som filter genom /search och /ask endpoint.
+#
+# Del 7: /quiz - En kurs och kanske ett ämne in, frågor med facit och källor ut
+# A7: Med ämne: varje fråga får rätt källa i omrankarens ordning, och alla fyra alternativ.
+# B7: Utan ämne: källan är en slumpad chunk ur Postgres, Chroma får ingen fråga.
+# C7: Tomt ämne, antal utanför gränserna och ett okänt språk ger 422 som pekar på fältet.
 
 import json
 from types import SimpleNamespace
@@ -58,7 +63,9 @@ from kms.embedding.constants import COLLECTION_NAME, EMBEDDING_DIM, EMBEDDING_MO
 from kms.retrieval.rerank import RERANK_CANDIDATES
 from search_fakes import FakeClient, FakeCollection, FakeSession, make_chunk
 from kms.generation.agent import answer_agent
+from kms.generation.quiz import quiz_agent
 from pydantic_ai.models.test import TestModel
+from quiz_fakes import make_question, quiz_model
 
 # Nyckel ur conftest.py via Settings.
 AUTH_HEADERS = {"X-API-Key": settings.KMS_API_KEY}
@@ -365,6 +372,7 @@ def test_ask_sources_follow_reranker_order_and_k(answering_client, fakes, k, exp
 LOCKED_REQUESTS = {
     "search": ("GET", "/search", {"params": {"q": "silver layer"}}),
     "ask": ("POST", "/ask", {"json": {"question": "What is silver?"}}),
+    "quiz": ("POST", "/quiz", {"json": {"course": "python", "topic": "Bella"}}),
     "courses": ("GET", "/courses", {}),
 }
 
@@ -431,6 +439,7 @@ UNKNOWN_COURSE_REQUESTS = {
             }
         },
     ),
+    "quiz": ("POST", "/quiz", {"json": {"course": "no_such_course", "topic": "Bella"}}),
 }
 
 
@@ -480,3 +489,61 @@ def test_search_and_ask_send_known_courses_to_chroma(
         expected_where,
         expected_where,
     ]
+
+
+# ========== DEL 7: /QUIZ - FRÅGOR MED FACIT OCH KÄLLOR ==========
+#
+# A7:
+def test_quiz_with_topic_gives_each_question_its_source(answering_client, fakes):
+    texts = ["Bella eats.", "Bella sleeps.", "Bella jumps."]
+    chunks = [make_chunk(i, text) for i, text in enumerate(texts)]
+    fakes.session = FakeSession(chunks)
+    fakes.collection = FakeCollection(
+        ids=[str(chunk.vector_id) for chunk in chunks], distances=[0.1, 0.2, 0.3]
+    )
+    answer = [make_question(source=1), make_question(source=3)]
+
+    with quiz_agent.override(model=quiz_model(answer)):
+        response = answering_client.post(
+            "/quiz", json={"course": "python", "topic": "Bella"}
+        )
+
+    assert response.status_code == 200
+    questions = response.json()["questions"]
+    # Omrankarens ordning är Chromas baklänges: källa 1 är den sista texten
+    assert [q["source"]["text"] for q in questions] == ["Bella jumps.", "Bella eats."]
+    # Ordningen är slumpad, därför jämförs alternativen sorterade
+    assert sorted(questions[0]["options"]) == [
+        "A cat",
+        "A dog",
+        "A rabbit",
+        "A rooster",
+    ]
+    assert questions[0]["correct_answer"] == "A rabbit"
+    # Sökningen är begränsad till kursen
+    assert fakes.collection.queries[0]["where"] == {"courses": {"$contains": "python"}}
+
+
+# B7:
+def test_quiz_without_topic_uses_random_chunks(answering_client, fakes):
+    with quiz_agent.override(model=quiz_model([make_question()])):
+        response = answering_client.post("/quiz", json={"course": "python"})
+
+    assert response.status_code == 200
+    source = response.json()["questions"][0]["source"]
+    assert source["text"] == fakes.chunk.content
+    # En slumpad chunk har inget avstånd, och Chroma har aldrig fått någon fråga
+    assert source["distance"] is None
+    assert fakes.collection.queries == []
+
+
+# C7:
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("topic", ""), ("count", 0), ("count", 11), ("language", "Finnish")],
+)
+def test_quiz_invalid_field_returns_422(client, field, value):
+    response = client.post("/quiz", json={"course": "python", field: value})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]

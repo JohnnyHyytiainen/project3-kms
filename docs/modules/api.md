@@ -1,12 +1,12 @@
 # API
 
-The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has four endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
+The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has five endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, and the four endpoints |
+| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, and the five endpoints |
 | `src/kms/config.py` | `Settings`, read from `.env` with pydantic-settings, and the one instance `settings` that every module imports. `database_url` builds the Postgres address in one place |
 
 ## Endpoints
@@ -17,6 +17,7 @@ The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py
 | `GET /courses` | yes | Nothing | `courses`: every course tag in Postgres, sorted |
 | `GET /search` | yes | `q`, the question, `k`, 1 to 20, default 5, and `courses`, optional, repeated once per course | `question` and `hits`: the `k` nearest chunks in ChromaDB's order |
 | `POST /ask` | yes | JSON body with `question`, `k`, 1 to 20, default 5, and `courses`, an optional list | `question`, `answer` and `sources`: the `k` hits that reached the answer model, after reranking |
+| `POST /quiz` | yes | JSON body with `course`, `topic`, optional, `count`, 1 to 10, default 5, and `language`, `Swedish` (default) or `English` | `course`, `topic` and `questions`: multiple-choice questions, each with four shuffled `options`, `correct_answer`, `explanation` and its `source` |
 
 Without `courses`, `/search` and `/ask` search every course. A course that is not in Postgres gives 422, and the message names it.
 
@@ -33,6 +34,20 @@ POST /ask with X-API-Key
   -> generate_answer(): one call to the answer model
   -> AskResponse: question, answer, sources
 ```
+
+## One request to `/quiz`, in order
+
+```
+POST /quiz with X-API-Key
+  -> require_api_key(): compared with KMS_API_KEY, otherwise 401
+  -> require_known_courses(): the course is in Postgres, otherwise 422
+  -> with a topic: search() and rerank(), the 10 best chunks
+     without a topic: random_hits(), 20 random chunks from the course
+  -> generate_quiz(): one call to the answer model, two when the first answer is refused
+  -> QuizResponse: the questions, with their options in random order
+```
+
+The list of questions can be shorter than `count`, and it is empty when the course does not cover the topic. An answer refused twice gives 500.
 
 ## Startup
 
@@ -68,4 +83,6 @@ In the container, `uvicorn` serves the app on port 8000. See [commands.md](../co
 - **Endpoints receive their session and clients through `Depends`.** Tests swap them with `app.dependency_overrides` and run every endpoint with no Postgres, ChromaDB or network.
 - **`/search` returns ChromaDB's order, `/ask` reranks.** `/search` shows what the vector search finds on its own.
 - **A chosen course is checked against Postgres.** `get_course_tags()` is a dependency like the session, so tests swap it with `app.dependency_overrides`. An unknown course stops the request before any call to ChromaDB or Grunden.ai.
+- **`/quiz` returns the correct answers together with the questions.** The page corrects an answer by comparing two texts, with no call per question. The page runs on the server, so an answer reaches the browser when the view draws it.
+- **The options are shuffled in the API.** The view reruns on every click, and the order stays the same because it is part of the saved quiz.
 - **One API key for the whole API.** The KMS is one service with one kind of user, so a key in a header covers it. Per-user keys are a known limitation, see [db](db.md#known-limitations).

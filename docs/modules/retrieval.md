@@ -1,6 +1,6 @@
 # Retrieval
 
-Finds the chunks that answer a question. `search()` embeds the question with the same model as the corpus, asks ChromaDB for the nearest vectors and looks up their chunk rows in Postgres. `rerank()` merges chunks with identical text and lets Grunden.ai's reranker put the candidates in a new order. A search can be limited to one or more courses. `GET /search` uses the search alone. `POST /ask` and both evaluation scripts use both.
+Finds the chunks that answer a question. `search()` embeds the question with the same model as the corpus, asks ChromaDB for the nearest vectors and looks up their chunk rows in Postgres. `rerank()` merges chunks with identical text and lets Grunden.ai's reranker put the candidates in a new order. A search can be limited to one or more courses. `GET /search` uses the search alone. `POST /ask`, `POST /quiz` with a topic, and both evaluation scripts use both. A quiz without a topic has no text to search with, so `random_hits()` draws chunks from the course.
 
 ## Files
 
@@ -8,6 +8,7 @@ Finds the chunks that answer a question. `search()` embeds the question with the
 |---|---|
 | `src/kms/retrieval/search.py` | `SearchHit`, the shape of one hit, `build_course_filter()` and `search()` |
 | `src/kms/retrieval/rerank.py` | `RERANK_CANDIDATES` (32), `get_rerank_client()`, `SourceCopy`, `RerankedHit`, `collapse_duplicate_texts()` and `rerank()` |
+| `src/kms/retrieval/random_chunks.py` | `MIN_CHARS` (200) and `random_hits()` |
 
 ## One question, in order
 
@@ -24,12 +25,21 @@ question
 
 `/ask` asks ChromaDB for 32 candidates, as many as Grunden.ai takes in one rerank call, and keeps the first `k` after reranking.
 
+## Random chunks for a quiz
+
+`random_hits()` draws up to `count` chunks straight from Postgres, in random order. A chunk is in the draw when:
+
+- its document belongs to the course
+- the source type is `pdf` or `markdown`
+- the file name does not start with `exercise`
+- the text has at least 200 characters
+
 ## What a hit holds
 
 | Field | Value |
 |---|---|
 | `rank` | Position in the list, 1 is the best |
-| `distance` | Cosine distance from ChromaDB. Lower is closer |
+| `distance` | Cosine distance from ChromaDB. Lower is closer. `null` for a random chunk |
 | `text` | The chunk's text from Postgres |
 | `document_id`, `chunk_index` | Which document and which position in it |
 | `filename`, `source_type` | The file name and `pdf`, `markdown` or `transcript` |
@@ -42,7 +52,7 @@ question
 | | |
 |---|---|
 | **Reads** | ChromaDB `kms_chunks` (ids and distances), and `chunks`, `documents`, `source_files` and `courses` in Postgres |
-| **Calls** | Grunden.ai: one embedding of the question, and one rerank call in `/ask` |
+| **Calls** | Grunden.ai: one embedding of the question, and one rerank call in `/ask` and in `/quiz` with a topic. A random draw calls nothing |
 | **Writes** | Nothing |
 
 ## Errors
@@ -66,3 +76,4 @@ Retrieval has no command of its own. It runs inside the API, the retrieval harne
 - **Identical texts are merged before reranking.** The same README chunk can exist in six courses and would otherwise fill the top of the list. The other documents follow as copies, so their courses stay visible. Search engines call this collapsing.
 - **One rerank call per question.** The number of candidates is Grunden.ai's limit per call, so reranking adds one call to `/ask`.
 - **The reranker's score sets the order and nothing else.** Measured on the dev set, the score did not separate questions with an answer in the corpus from questions without one, so no threshold is built on it.
+- **A random draw leaves out transcripts and exercise files.** A question needs a chunk that explains something. In a sample, slides and markdown did that about twice as often as transcripts, and exercise files hold tasks to solve. With a topic the search does the choosing, and every source type is included.

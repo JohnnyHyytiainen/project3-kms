@@ -19,6 +19,6 @@ class Settings(BaseSettings):
     KMS_API_KEY: str = Field(min_length=32)
 
     # Sekunder att vänta på svaret. Anslutningen har sin egen fasta gräns i api_client
-    KMS_API_TIMEOUT: float = Field(default=30.0, gt=0)
+    KMS_API_TIMEOUT: float = Field(default=60.0, gt=0)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")

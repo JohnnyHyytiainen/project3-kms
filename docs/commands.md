@@ -136,6 +136,11 @@ curl -X POST http://localhost:8000/ask \
   -H "X-API-Key: <KMS_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{"question": "How does chmod work with octal notation?", "k": 5}'
+
+curl -X POST http://localhost:8000/quiz \
+  -H "X-API-Key: <KMS_API_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"course": "python", "topic": "for loops", "count": 5, "language": "English"}'
 ```
 
 | Endpoint | Key | Returns |
@@ -144,8 +149,9 @@ curl -X POST http://localhost:8000/ask \
 | `GET /courses` | yes | Every course tag in Postgres, sorted |
 | `GET /search?q=...&k=5&courses=...` | yes | The `k` nearest chunks with text, document, courses and location in the file |
 | `POST /ask` | yes | An answer with the `k` sources that reached the answer model |
+| `POST /quiz` | yes | Multiple-choice questions from one course, each with its options, correct answer, explanation and source |
 
-`k` is 1 to 20 and defaults to 5. `courses` is optional: `/search` takes it once per course, `/ask` as a list in the body, and without it every course is searched. An unknown course gives 422. A missing or wrong key gives 401. With `LOGFIRE_TOKEN` set, every request shows up as a trace in Logfire's Live view.
+`k` is 1 to 20 and defaults to 5. `courses` is optional: `/search` takes it once per course, `/ask` as a list in the body, and without it every course is searched. `/quiz` takes one `course`; without `topic` the questions come from random parts of it. An unknown course gives 422. A missing or wrong key gives 401. With `LOGFIRE_TOKEN` set, every request shows up as a trace in Logfire's Live view.
 
 ## 6. Question page
 

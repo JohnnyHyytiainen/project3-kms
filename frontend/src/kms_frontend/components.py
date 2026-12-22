@@ -7,7 +7,16 @@ Shared parts of the page, each function draws one part with Streamlit.
 Pages fetches the data through appi_client and passes it in.
 """
 
+import re
+import string
+
+
 import streamlit as st
+
+# Skiljetecken med \ framför sig, annars blir __ fetstil i streamlit
+ESCAPED = str.maketrans({char: f"\\{char}" for char in string.punctuation})
+# Kod som modellen skrivit i Markdown, ett helt block eller `kod` i en mening
+CODE = re.compile(r"(```.*?```|`[^`]+`)", re.DOTALL)
 
 
 # --- 1: Kursväljaren ---
@@ -48,15 +57,29 @@ def format_location(source_type: str, location: dict | None) -> str:
     return ""
 
 
-# --- 3: Källkortet ---
-def source_card(source: dict) -> None:
+# --- 3: Text som ska visas tecken för tecken ---
+def plain_text(text: str) -> str:
     """
-    One source as an expander, the title is the rank and the filename.
+    Escapes the text so Markdown shows it exactly as written.
+    __init__ stays __init__ on a button and in a heading.
+
+    Code between backtics is left as is and will be drawn as code.
+    """
+    parts = CODE.split(text)
+    parts[::2] = [part.translate(ESCAPED) for part in parts[::2]]
+    return "".join(parts)
+
+
+# --- 4: Källkortet ---
+def source_card(source: dict, title: str | None = None) -> None:
+    """
+    One source as an expander, the title is the rank and the filename when no
+    other title is given.
     Inside are the course, type, place and OCR mark, the text the model got,
     and the other documents with the same text.
     """
     location = source["source_location"]
-    with st.expander(f"[{source['rank']}] {source['filename']}"):
+    with st.expander(title or f"[{source['rank']}] {source['filename']}"):
         details = [
             ", ".join(source["courses"]),
             source["source_type"],
