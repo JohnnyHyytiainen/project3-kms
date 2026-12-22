@@ -49,6 +49,7 @@
 # D8: En källa som saknas ger 404.
 # E8: Ett tomt svar och ett tecken över gränsen ger 422 som pekar på answer.
 # F8: Historiken når modellen, och ett okänt omdöme i den ger 422.
+# G8: Utan kurs söker både quizet och förhöret i alla kurser.
 
 import json
 from types import SimpleNamespace
@@ -695,3 +696,18 @@ def test_exam_question_takes_the_history(answering_client, verdict, expected):
     assert len(prompts) == (expected == 200)
     if prompts:
         assert "Student's answer: The boss\nVerdict: correct" in prompts[0]
+
+
+# G8:
+@pytest.mark.parametrize("path", ["/quiz", "/exam/question"])
+def test_no_course_searches_every_course(answering_client, fakes, path):
+    with (
+        quiz_agent.override(model=quiz_model([], [])),
+        question_agent.override(model=exam_model({"questions": []}, {"questions": []})),
+    ):
+        with_topic = answering_client.post(path, json={"topic": "Bella"})
+        without_topic = answering_client.post(path, json={})
+
+    assert (with_topic.status_code, without_topic.status_code) == (200, 200)
+    # Bara anropet med ämne söker i Chroma, och då utan kursfilter
+    assert [query["where"] for query in fakes.collection.queries] == [None]

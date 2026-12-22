@@ -8,6 +8,7 @@
 # A1: Bara kursens slides och markdown med MIN_CHARS tecken kommer med.
 # B1: count är ett tak, träffarna numreras från 1.
 # C1: Ett dokument med två filer i samma kurs ger varje chunk en gång.
+# D1: Ingen kurs ger chunkar ur alla kurser, med samma krav på dem.
 
 import uuid
 
@@ -89,3 +90,20 @@ def test_document_with_two_files_gives_each_chunk_once(session):
     hits = random_hits("python", 20, session=session)
 
     assert sorted(hit.chunk_index for hit in hits) == [0, 1]
+
+
+# D1:
+def test_no_course_draws_from_every_course(session):
+    python = Course(course_tag="python")
+    ai_ops = Course(course_tag="ai_ops")
+    add_document(session, "slides_bella.pdf", "pdf", python, lengths=[300], files=2)
+    add_document(session, "slides_rabbits.pdf", "pdf", ai_ops, lengths=[300])
+    add_document(session, "bella_lesson.md", "transcript", ai_ops, lengths=[300])
+    session.commit()
+
+    hits = random_hits(None, 20, session=session)
+
+    assert sorted(hit.filename for hit in hits) == [
+        "slides_bella.pdf",
+        "slides_rabbits.pdf",
+    ]

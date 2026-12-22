@@ -8,8 +8,8 @@ GET /health: endpoint to prove that the process starts - Liveness only.
 GET /courses: endpoint for the course list - Every course tag in Postgres, sorted. Requires X-API-Key
 GET /search: endpoint for searches - Question in and sources out. NO reranking, NO generation. Requires X-API-Key
 POST /ask: endpoint for answers - Question in, the answer + its sources out. Reranked by Grunden. Requires X-API-Key
-POST /quiz: endpoint for a quiz - A course and maybe a topic in, questions with answers + their sources out. Requires X-API-Key
-POST /exam/question: endpoint for an exam - A course and maybe a topic in, ONE open question + its source out. Requires X-API-Key
+POST /quiz: endpoint for a quiz - Maybe a course and a topic in, questions with answers + their sources out. Requires X-API-Key
+POST /exam/question: endpoint for an exam - Maybe a course and a topic in, ONE open question + its source out. Requires X-API-Key
 POST /exam/grade: endpoint for the grading - The question, its source and the written answer in, feedback + verdict out. Requires X-API-Key
 """
 
@@ -221,9 +221,12 @@ class AskResponse(BaseModel):
     sources: list[RerankedHit]
 
 
-# Body till /quiz-endpointen. Ett quiz gäller EN kurs
+# Body till /quiz-endpointen. Ett quiz gäller EN kurs eller alla
 class QuizRequest(BaseModel):
-    course: str = Field(description="The course the questions come from")
+    course: str | None = Field(
+        default=None,
+        description="The course the questions come from. None draws from EVERY course",
+    )
     topic: str | None = Field(
         default=None,
         min_length=1,
@@ -244,14 +247,17 @@ class QuizItem(BaseModel):
 
 
 class QuizResponse(BaseModel):
-    course: str
+    course: str | None
     topic: str | None
     questions: list[QuizItem]
 
 
-# Body till /exam/question-endpointen. Ett förhör gäller EN kurs
+# Body till /exam/question-endpointen. Ett förhör gäller EN kurs eller alla
 class ExamQuestionRequest(BaseModel):
-    course: str = Field(description="The course the question comes from")
+    course: str | None = Field(
+        default=None,
+        description="The course the question comes from. None draws from EVERY course",
+    )
     topic: str | None = Field(
         default=None,
         min_length=1,
@@ -372,7 +378,7 @@ def ask_endpoint(
 
 # ===== KÄLLORNA TILL QUIZ OCH FÖRHÖR =====
 def find_course_sources(
-    course: str,
+    course: str | None,
     topic: str | None,
     *,
     session: Session,
@@ -381,10 +387,10 @@ def find_course_sources(
     rerank_client: httpx2.Client,
 ) -> list[SearchHit]:
     """
-    The sources for questions from ONE course.
+    The sources for questions from ONE course, or from EVERY course when it is None.
 
     WITH a topic, the sources are found the same way as in /ask,
-    WITHOUT a topic they are randomized chunks from the course.
+    WITHOUT a topic they are randomized chunks.
     """
     if not topic:
         return random_hits(course, RANDOM_SOURCES, session=session)
@@ -395,7 +401,7 @@ def find_course_sources(
         session=session,
         openai_client=openai_client,
         collection=collection,
-        courses=[course],
+        courses=None if course is None else [course],
     )
     return rerank(topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
 
@@ -411,15 +417,16 @@ def quiz_endpoint(
     known_courses: CourseTagsDep,
 ) -> QuizResponse:
     """
-    Writes a multi-choice quiz from ONE course.
+    Writes a multi-choice quiz from ONE course, or from EVERY course.
 
     WITH a topic, the sources are found the the same way as in /ask,
-    WITHOUT a topic they are randomized chunks from the course.
+    WITHOUT a topic they are randomized chunks.
 
     The list of questions can be SHORTER than the count and empty
     when the course does not cover the topic.
     """
-    require_known_courses([body.course], known_courses)
+    if body.course is not None:
+        require_known_courses([body.course], known_courses)
     hits = find_course_sources(
         body.course,
         body.topic,
@@ -460,10 +467,12 @@ def exam_question_endpoint(
     known_courses: CourseTagsDep,
 ) -> ExamQuestionResponse:
     """
-    Writes ONE open question from ONE course, using the source it is built on.
+    Writes ONE open question from ONE course or from EVERY course,
+    using the source it is built on.
     The sources are found the same way as in /quiz.
     """
-    require_known_courses([body.course], known_courses)
+    if body.course is not None:
+        require_known_courses([body.course], known_courses)
     hits = find_course_sources(
         body.course,
         body.topic,
