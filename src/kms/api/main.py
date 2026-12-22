@@ -43,6 +43,7 @@ from kms.generation.exam import (
     generate_exam_grade,
     generate_exam_question,
 )
+from kms.generation.exam_instructions import ExamTurn
 from kms.generation.quiz import generate_quiz
 from kms.retrieval.random_chunks import random_hits
 from kms.retrieval.rerank import (
@@ -257,6 +258,12 @@ class ExamQuestionRequest(BaseModel):
         description="What the question is about. None draws random parts of the course",
     )
     language: Language = "Swedish"
+    # Taket håller nere prompten i ett långt förhör
+    history: list[ExamTurn] = Field(
+        default=[],
+        max_length=30,
+        description="The earlier turns of the exam, the oldest first",
+    )
 
 
 class ExamQuestionResponse(BaseModel):
@@ -465,7 +472,9 @@ def exam_question_endpoint(
         collection=collection,
         rerank_client=rerank_client,
     )
-    question = generate_exam_question(hits, language=body.language, topic=body.topic)
+    question = generate_exam_question(
+        hits, language=body.language, topic=body.topic, history=body.history
+    )
     if question is None:
         return ExamQuestionResponse(question=None, source=None)
     return ExamQuestionResponse(

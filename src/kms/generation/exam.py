@@ -11,6 +11,7 @@ from kms.generation.agent import build_answer_model
 from kms.generation.exam_instructions import (
     EXAM_GRADE_INSTRUCTIONS,
     EXAM_QUESTION_INSTRUCTIONS,
+    ExamTurn,
     Verdict,
     build_grade_prompt,
     build_question_prompt,
@@ -44,10 +45,15 @@ question_agent = Agent(
 
 # ===== 3: Frågan =====
 def generate_exam_question(
-    hits: list[SearchHit], *, language: str, topic: str | None = None
+    hits: list[SearchHit],
+    *,
+    language: str,
+    topic: str | None = None,
+    history: list[ExamTurn] | None = None,
 ) -> ExamQuestion | None:
     """
-    Sends the sources to the question agent and returns one open question.
+    Sends the sources and the earlier turns to the question agent
+    and returns one open question.
 
     None when the sources do not cover the topic, or when the question
     points at a source that is missing from hits.
@@ -55,7 +61,7 @@ def generate_exam_question(
     Tests swap the model with question_agent.override(model=..) and NEVER call Grunden.
     """
     result = question_agent.run_sync(
-        build_question_prompt(hits, language=language, topic=topic)
+        build_question_prompt(hits, language=language, topic=topic, history=history)
     )
     # Formen känner ej till antalet källor, likadan kontroll som i generate_quiz()
     questions = [q for q in result.output.questions if q.source <= len(hits)]

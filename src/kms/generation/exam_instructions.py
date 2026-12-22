@@ -5,11 +5,25 @@
 
 from typing import Literal
 
+from pydantic import BaseModel
+
 # Samma upplägg som quiz_instructions.py, exam.py importerar den här filen
 from kms.retrieval.search import SearchHit
 
+# Kategorierna för rättning av svaren, allt annat nekas
+Verdict = Literal["correct", "partly correct", "incorrect"]
+
+
+# Ett avklarat varv i förhöret. Sidan sparar varven och skickar med dem till nästa fråga
+class ExamTurn(BaseModel):
+    question: str
+    answer: str
+    verdict: Verdict
+    feedback: str
+
+
 # ===== 1: Instruktionen för frågan  =====
-# Version 1, 2026-12-22
+# Version 2, 2026-12-22: historiken styr nästa fråga
 EXAM_QUESTION_INSTRUCTIONS = (
     "You examine a student on course material, in the language the prompt asks for. "
     "Write one open question that the student answers in their own words, "
@@ -20,6 +34,16 @@ EXAM_QUESTION_INSTRUCTIONS = (
     "The source holds everything that a complete answer needs. "
     "Skip a source that explains no concept or only mentions one by name. "
     "Ask for one thing at a time, and never give the answer away in the question. "
+    "The prompt lists the earlier questions of the exam when there are any. "
+    "Never ask an earlier question again, not even in other words or with "
+    "other values. "
+    "The first question of an exam is a basic one. "
+    "After an incorrect or partly correct answer, ask a simpler question about "
+    "one fact that the student missed. "
+    "After a correct answer, or after two questions in a row on the same concept, "
+    "move on to a concept that no earlier question has tested. "
+    "An exam with earlier questions always gets a next question: when every "
+    "concept is tested, ask the student to use one of them in a new situation. "
     "The student never sees the sources, so write every value from a table or "
     "an example that the question needs in the question itself, "
     "and never refer to a source, a text, or the material. "
@@ -34,11 +58,15 @@ EXAM_QUESTION_INSTRUCTIONS = (
 
 # ===== 2: Prompten för frågan =====
 def build_question_prompt(
-    hits: list[SearchHit], *, language: str, topic: str | None = None
+    hits: list[SearchHit],
+    *,
+    language: str,
+    topic: str | None = None,
+    history: list[ExamTurn] | None = None,
 ) -> str:
     """
-    Builds the prompt from the numbered hits, followed by the language
-    and the topic when there is one.
+    Builds the prompt from the numbered hits, the earlier turns of the exam
+    when there are any, the language and the topic when there is one.
 
     The source number of the question points at the hit with that rank.
     """
@@ -49,14 +77,20 @@ def build_question_prompt(
     # Utan valt ämne väljer modellen fritt bland källorna
     if topic:
         order += f" Topic: {topic}"
+    # Första frågan har ingen historik, då går prompten direkt från källorna till order
+    if history:
+        turns = "\n\n".join(
+            f"Question: {turn.question}\n"
+            f"Student's answer: {turn.answer}\n"
+            f"Verdict: {turn.verdict}\n"
+            f"Feedback: {turn.feedback}"
+            for turn in history
+        )
+        order = f"Earlier questions in this exam:\n\n{turns}\n\n{order}"
     return f"Sources:\n\n{sources}\n\n{order}"
 
 
 # ===== 3: Instruktionerna för rättning av svaren =====
-# Kategorierna för rättning av svaren, allt annat nekas i ExamGrade BaseModel
-Verdict = Literal["correct", "partly correct", "incorrect"]
-
-
 # Version 1, 2026-12-22
 EXAM_GRADE_INSTRUCTIONS = (
     "You grade a student's answer to one question on course material, "

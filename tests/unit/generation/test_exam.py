@@ -9,6 +9,7 @@
 #
 # C1: Tom lista ger None, ämnet finns inte i källorna.
 # D1: En fråga som pekar på en källa som saknas ska ge None.
+# E1: Tidigare varv når modellen mellan källorna och beställningen, i ordningen de hände.
 #
 # Del 2: generate_exam_grade() med modellen utbytt
 # A2: Källan, frågan, svaret och språket når modellen. Två uppsättningar av värden.
@@ -26,6 +27,7 @@ from kms.generation.exam import (
     grade_agent,
     question_agent,
 )
+from kms.generation.exam_instructions import ExamTurn
 from kms.retrieval.search import SearchHit
 
 
@@ -104,6 +106,46 @@ def test_question_with_a_missing_source_is_dropped():
         question = generate_exam_question(HITS, language="English")
 
     assert question is None
+
+
+# E1:
+def test_earlier_turns_reach_the_model_in_order():
+    prompts = []
+    history = [
+        ExamTurn(
+            question="Who is Bella?",
+            answer="A cat",
+            verdict="incorrect",
+            feedback="Bella is a rabbit.",
+        ),
+        ExamTurn(
+            question="What does Bella want?",
+            answer="The world",
+            verdict="correct",
+            feedback="World domination it is.",
+        ),
+    ]
+
+    with question_agent.override(
+        model=exam_model({"questions": []}, {"questions": []}, prompts=prompts)
+    ):
+        generate_exam_question(HITS, language="English", history=history)
+        generate_exam_question(HITS, language="English")
+
+    assert prompts[0].endswith(
+        "Earlier questions in this exam:\n\n"
+        "Question: Who is Bella?\n"
+        "Student's answer: A cat\n"
+        "Verdict: incorrect\n"
+        "Feedback: Bella is a rabbit.\n\n"
+        "Question: What does Bella want?\n"
+        "Student's answer: The world\n"
+        "Verdict: correct\n"
+        "Feedback: World domination it is.\n\n"
+        "Write one question in English."
+    )
+    # Den första frågan i ett förhör har inga tidigare varv
+    assert "Earlier questions" not in prompts[1]
 
 
 # ====== Del 2: generate_exam_grade() ======

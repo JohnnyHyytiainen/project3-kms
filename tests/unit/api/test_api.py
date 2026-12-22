@@ -48,6 +48,7 @@
 # C8: Källans text ur Postgres, frågan och svaret når modellen, och omdömet kommer ut.
 # D8: En källa som saknas ger 404.
 # E8: Ett tomt svar och ett tecken över gränsen ger 422 som pekar på answer.
+# F8: Historiken når modellen, och ett okänt omdöme i den ger 422.
 
 import json
 from types import SimpleNamespace
@@ -671,3 +672,26 @@ def test_exam_grade_invalid_answer_returns_422(client, answer):
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "answer"]
+
+
+# F8:
+@pytest.mark.parametrize(("verdict", "expected"), [("correct", 200), ("perfect", 422)])
+def test_exam_question_takes_the_history(answering_client, verdict, expected):
+    prompts = []
+    turn = {
+        "question": "Who is Bella?",
+        "answer": "The boss",
+        "verdict": verdict,
+        "feedback": "Bella is the boss.",
+    }
+
+    with question_agent.override(model=exam_model({"questions": []}, prompts=prompts)):
+        response = answering_client.post(
+            "/exam/question", json={"course": "python", "history": [turn]}
+        )
+
+    assert response.status_code == expected
+    # Ett nekat anrop når aldrig modellen
+    assert len(prompts) == (expected == 200)
+    if prompts:
+        assert "Student's answer: The boss\nVerdict: correct" in prompts[0]
