@@ -10,7 +10,7 @@ AppTest runs a small page that uses one part.
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from kms_frontend.components import format_location
+from kms_frontend.components import format_location, plain_text
 
 
 # ===== 1: En liten sida som enbart visar kursväljaren ======
@@ -78,12 +78,24 @@ def test_format_location_is_empty_without_a_known_place(source_type, location):
     assert format_location(source_type, location) == ""
 
 
-# ===== 4: Källkortet =====
-def card_page(source):
+# ===== 4: Text som visas tecken för tecken =====
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("__init__", r"\_\_init\_\_"),
+        ("Bella har 4 tassar", "Bella har 4 tassar"),
+    ],
+)
+def test_plain_text_escapes_only_punctuation(text, expected):
+    assert plain_text(text) == expected
+
+
+# ===== 5: Källkortet =====
+def card_page(source, title):
     # Samma mönster som picker_page, importerna står inne i funktionen
     from kms_frontend.components import source_card
 
-    source_card(source)
+    source_card(source, title)
 
 
 def make_source(**changes):
@@ -102,8 +114,8 @@ def make_source(**changes):
     return {**source, **changes}
 
 
-def run_card(source):
-    at = AppTest.from_function(card_page, args=(source,)).run()
+def run_card(source, title=None):
+    at = AppTest.from_function(card_page, args=(source, title)).run()
     # AppTest fångar ett fel i sidan och ritar det så att varje körning kontrolleras
     assert not at.exception
     return at
@@ -116,6 +128,11 @@ def test_source_card_shows_rank_and_filename_as_title_and_the_text(rank, filenam
     at = run_card(make_source(rank=rank, filename=filename, text="En chunk."))
     assert at.expander[0].label == f"[{rank}] {filename}"
     assert at.text[0].value == "En chunk."
+
+
+def test_source_card_shows_the_given_title():
+    at = run_card(make_source(), title="Source: bella.md")
+    assert at.expander[0].label == "Source: bella.md"
 
 
 @pytest.mark.parametrize(
