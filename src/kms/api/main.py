@@ -327,6 +327,36 @@ def ask_endpoint(
     return AskResponse(question=body.question, answer=answer, sources=hits)
 
 
+# ===== KÄLLORNA TILL QUIZ OCH FÖRHÖR =====
+def find_course_sources(
+    course: str,
+    topic: str | None,
+    *,
+    session: Session,
+    openai_client: OpenAI,
+    collection: Collection,
+    rerank_client: httpx2.Client,
+) -> list[SearchHit]:
+    """
+    The sources for questions from ONE course.
+
+    WITH a topic, the sources are found the same way as in /ask,
+    WITHOUT a topic they are randomized chunks from the course.
+    """
+    if not topic:
+        return random_hits(course, RANDOM_SOURCES, session=session)
+    # Samma väg in som /ask, ämnet tar frågans plats
+    candidates = search(
+        topic,
+        RERANK_CANDIDATES,
+        session=session,
+        openai_client=openai_client,
+        collection=collection,
+        courses=[course],
+    )
+    return rerank(topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
+
+
 # ===== QUIZ ENDPOINT =====
 @app.post("/quiz", dependencies=[Depends(require_api_key)])
 def quiz_endpoint(
@@ -347,19 +377,14 @@ def quiz_endpoint(
     when the course does not cover the topic.
     """
     require_known_courses([body.course], known_courses)
-    if body.topic:
-        # Samma väg in som /ask, ämnet tar frågans plats
-        candidates = search(
-            body.topic,
-            RERANK_CANDIDATES,
-            session=session,
-            openai_client=openai_client,
-            collection=collection,
-            courses=[body.course],
-        )
-        hits = rerank(body.topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
-    else:
-        hits = random_hits(body.course, RANDOM_SOURCES, session=session)
+    hits = find_course_sources(
+        body.course,
+        body.topic,
+        session=session,
+        openai_client=openai_client,
+        collection=collection,
+        rerank_client=rerank_client,
+    )
 
     questions = generate_quiz(
         hits, count=body.count, language=body.language, topic=body.topic
