@@ -23,8 +23,17 @@ jobs:
       id-token: write # Jobbet får hämta intyget från GitHub
       contents: read # Jobbet får läsa koden i repot
 
+    # Imagernas fulla namn. Taggen är commitens SHA, unik för varje push
+    env:
+      API_IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/kms-api:${{ github.sha }}
+      FRONTEND_IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/kms-frontend:${{ github.sha }}
+
     steps:
-      # Steg A) Byter intyget mot tillfällig åtkomst som id-kms-github
+      # Steg A) Hämtar koden som imagerna byggs ur
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # Steg B) Byter intyget mot tillfällig åtkomst som id-kms-github
       - name: Log in to Azure
         uses: azure/login@v2
         with:
@@ -32,6 +41,26 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Steg B) Läser resursgruppen, beviset på att inloggningen och rollen fungerar
-      - name: Show the resource group
-        run: az group show --name rg-kms --query "{name:name, state:properties.provisioningState}" -o table
+      # Steg C) Loggar in Docker i registret med samma åtkomst
+      - name: Log in to the registry
+        run: az acr login --name ${{ vars.ACR_NAME }}
+
+      # Steg D) API'ts image, repots rot som byggkontext
+      - name: Build and push the API image
+        run: |
+          docker build -t "$API_IMAGE" .
+          docker push "$API_IMAGE"
+
+      # Steg E) Sidans image, frontend/ som byggkontext
+      - name: Build and push the frontend image
+        run: |
+          docker build -t "$FRONTEND_IMAGE" frontend
+          docker push "$FRONTEND_IMAGE"
+
+      # Steg F) API't får sin nya image först, sidan anropar det
+      - name: Update the API
+        run: az containerapp update --name ca-kms-api --resource-group rg-kms --container-name api --image "$API_IMAGE" --output none
+
+      # Steg G) Sidan får sin nya image
+      - name: Update the frontend
+        run: az containerapp update --name ca-kms-frontend --resource-group rg-kms --container-name frontend --image "$FRONTEND_IMAGE" --output none
