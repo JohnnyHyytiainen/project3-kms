@@ -31,6 +31,8 @@
 # Del 5: API key + status code 401.
 # A5: saknar, fel och inget ASCII format, nyckeln ger 401 på /search+ask endpoint, request når aldrig ens fram till ChromaDB
 # B5: /health-endpoint är öppen och ska svara utan behov av nyckel.
+# C5: Azure ska anropa /health endpoint varje 10sek, logfire visar riktiga anrop endast
+
 #
 # Del 6: Kurserna
 # A6: /courses ska lämnar ut kurserna ur beroendet i samma ordning
@@ -433,6 +435,17 @@ def test_health_needs_no_key():
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
+
+
+# C5: Azure anropar /health var 10:e sekund. Logfire ska visa de riktiga anropen
+def test_health_leaves_no_trace_in_logfire(capfire):
+    client = TestClient(app)
+
+    client.get("/courses")
+    client.get("/health")
+
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert {span["attributes"]["http.route"] for span in spans} == {"/courses"}
 
 
 # ========== DEL 6: KURSERNA ==========

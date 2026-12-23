@@ -104,7 +104,9 @@ app = FastAPI(
 )
 
 # Kräver appen därför sätts logfire EFTER den skapats. En rad per anrop till API't
-logfire.instrument_fastapi(app)
+# förutom just /health endpointen som Azure 'probar' var 10sek
+# Azures egen probe räknas inte som trafik
+logfire.instrument_fastapi(app, excluded_urls="/health$")
 # Varje körning av svarsagent med modellanrop + tokens
 logfire.instrument_pydantic_ai()
 # Varje request ut över HTTP: Embedding hos grunden, Chroma OCH modellanrop.
