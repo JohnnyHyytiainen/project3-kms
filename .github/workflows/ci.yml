@@ -2,10 +2,9 @@ name: Ci pipe - linting, formatering och unit testing
 
 # 1) TRIGGERS: När ska pipen vakna?
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_call: # cd.yml anropar den här filen vid push till main
 
 # 2) JOBS: Vad ska göras av pipen?
 jobs:
