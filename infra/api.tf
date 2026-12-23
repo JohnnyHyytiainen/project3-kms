@@ -135,4 +135,8 @@ resource "azurerm_container_app" "api" {
       }
     }
   }
+  # Terraform sätter imagen när appen skapas. Därefter byter CD den vid varje push till main
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
+  }
 }
