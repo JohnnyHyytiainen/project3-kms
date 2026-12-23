@@ -32,3 +32,6 @@ app_env = {
 
 # location  = "polandcentral"
 # image_tag = "v2"   # höj efter en kodändring
+
+# postgres_location = "swedencentral"  # byt när Polen saknar kapacitet
+# postgres_sku      = "B_Standard_B2s" # större storlek, kostar krediter

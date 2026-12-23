@@ -8,15 +8,15 @@
 # samma mönster med suffix som i registry.tf
 # <NAME>.postgres.database.azure.com
 resource "azurerm_postgresql_flexible_server" "main" {
-  name                = "psql-kms-${var.suffix}"
+  name                = "psql-kms-${var.suffix}-${var.postgres_location}"
   resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
+  location            = var.postgres_location
 
   # Samma Postgres version jag använder i docker-compose.yml
   version = "18"
 
   # Minsta storkelen möjligt, student acc erbjuder 750h + 32gb gratis
-  sku_name   = "B_Standard_B1ms"
+  sku_name   = var.postgres_sku
   storage_mb = 32768
 
   # Samma användare som i docker-compose.yml. Lösen är mmolnets egna ur .tfvars

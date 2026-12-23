@@ -45,3 +45,15 @@ variable "image_tag" {
   type        = string
   default     = "v1"
 }
+
+variable "postgres_location" {
+  description = "Regionen för Postgres-servern. Byts när den vanliga regionen saknar kapacitet."
+  type        = string
+  default     = "polandcentral"
+}
+
+variable "postgres_sku" {
+  description = "Storleken på Postgres-servern. B1ms ingår i studentkontots gratismängd."
+  type        = string
+  default     = "B_Standard_B1ms"
+}
