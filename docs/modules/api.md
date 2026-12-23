@@ -89,7 +89,7 @@ The key is read from the `X-API-Key` header and compared with `KMS_API_KEY` in c
 
 ## Observability
 
-Logfire is configured at the top of `main.py` with the service name `kms-api`, and sends only when `LOGFIRE_TOKEN` is set. It traces every request, the answer agent, every outgoing HTTP call and every database query. The pipeline scripts never import `main.py`, and `tests/unit/conftest.py` keeps the tests from sending.
+Logfire is configured at the top of `main.py` with the service name `kms-api`, and sends only when `LOGFIRE_TOKEN` is set. It traces every request except `/health`, the answer agent, every outgoing HTTP call and every database query. The pipeline scripts never import `main.py`, and `tests/unit/conftest.py` keeps the tests from sending.
 
 ## How it runs
 
