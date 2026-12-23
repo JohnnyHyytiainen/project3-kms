@@ -49,6 +49,7 @@ resource "azurerm_container_app" "api" {
     value = var.app_env["LOGFIRE_TOKEN"]
   }
 
+
   # Publik HTTPS adress. HTTP skickas vidare till HTTPS,
   # standardvärdet för allow_insecure_connections
   ingress {
@@ -132,6 +133,29 @@ resource "azurerm_container_app" "api" {
       env {
         name        = "LOGFIRE_TOKEN"
         secret_name = "logfire-token"
+      }
+
+      # ===== ÖVERVAKNINGEN =====
+      # Azure anropar /health var 10:e sekund. Tre missade svar i rad startar om containern.
+      # De första 60 sekunderna är till för starten, då lifespan läser Chroma och Grunden
+      liveness_probe {
+        transport               = "HTTP"
+        port                    = 8000
+        path                    = "/health"
+        initial_delay           = 60
+        interval_seconds        = 10
+        timeout                 = 5
+        failure_count_threshold = 3
+      }
+
+      # Containern får trafik först när /health svarar, även en ny version från CD
+      readiness_probe {
+        transport               = "HTTP"
+        port                    = 8000
+        path                    = "/health"
+        interval_seconds        = 10
+        timeout                 = 5
+        failure_count_threshold = 3
       }
     }
   }
