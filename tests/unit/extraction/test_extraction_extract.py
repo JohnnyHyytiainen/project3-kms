@@ -30,6 +30,7 @@
 # Del 4: OCR-texten för tomma PDF sidor, fill_empty_pages() i extract.py
 # A4: En tom sida med avskrift fylls, rensad med clean_text(), och får "ocr": True
 # B4: En sida med text rörs inte även när en avskrift finns för den
+# E4: En sida med nästan ingen text behåller sin text och får avskriften efter den
 # C4: En tom sida står kvar när nyckeln inte matchar eller avskriften är tom
 # D4: Avskriften når chunkern genom extract_one_document(): sidmåtten och felmeddelandet ser den
 
@@ -359,6 +360,17 @@ def test_fill_empty_pages_fills_cleans_and_marks_an_empty_page():
 
 
 # B4: Sidan har redan text -> avskriften används inte
+def test_fill_empty_pages_adds_the_transcription_to_an_almost_empty_page():
+    # Sidan med tabellen ETL vs ELT där rubriken är text och tabellen är en bild
+    sections = [Section(text="ETL\n(Load)", source_location={"page": 40})]
+    ocr_texts = {(FILE_HASH, 40): "ETL vs ELT: What's the difference?"}
+
+    filled = fill_empty_pages(sections, FILE_HASH, ocr_texts)
+
+    assert filled[0].text == "ETL\n(Load)\n\nETL vs ELT: What's the difference?"
+    assert filled[0].source_location == {"page": 40, "ocr": True}
+
+
 def test_fill_empty_pages_leaves_a_page_with_text_untouched():
     page_text = "riktig text " * 20
     sections = [Section(text=page_text, source_location={"page": 1})]

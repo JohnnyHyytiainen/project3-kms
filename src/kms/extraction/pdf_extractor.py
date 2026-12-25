@@ -10,6 +10,9 @@ from pathlib import Path
 
 import fitz  # PyMuPDF
 
+# CONSTANT för En bild som täcker minst så stor andel av sidan är sidans bakgrund
+BACKGROUND_COVERAGE = 0.95
+
 
 # ========== 1: DATACLASS för eget fel ==========
 # Ger eget namn på felet för 'den här PDFen gick inte att läsa'
@@ -38,9 +41,28 @@ class ExtractedPage:
 
     page_number: int  # 1 indexerat, matchar hur en människa räknar sidor
     text: str
+    image_coverage: float = 0.0  # Andel av sida som den största bilden täcker
 
 
-# ===== 3: EXTRACTION FUNKTION =====
+# ===== 3: STÖRSTA BILDEN PÅ EN SIDA ======
+def largest_image_coverage(page: fitz.Page) -> float:
+    """
+    The share of a PDF page that its largest image covers,
+    values are: 0.0 to 1.0.
+
+    An image that covers BACKGROUND_COVERAGE constant or more is the background
+    of the slide and will be left out. A page without images gives 0.0.
+    """
+    page_area = page.rect.get_area()
+    # & klipper i bilden mot sidans kant så att bara den synliga delen räknas med
+    coverages = [
+        (fitz.Rect(image["bbox"]) & page.rect).get_area() / page_area
+        for image in page.get_image_info()
+    ]
+    return max((c for c in coverages if c < BACKGROUND_COVERAGE), default=0.0)
+
+
+# ===== 4: EXTRACTION FUNKTION =====
 # Funktion som öppnar och läser PDF, sida för sida.
 def extract_pages(pdf_path: Path) -> list[ExtractedPage]:
     """
@@ -66,13 +88,17 @@ def extract_pages(pdf_path: Path) -> list[ExtractedPage]:
 
     with doc:
         pages = [
-            ExtractedPage(page_number=i + 1, text=page.get_text("text"))
+            ExtractedPage(
+                page_number=i + 1,
+                text=page.get_text("text"),
+                image_coverage=largest_image_coverage(page),
+            )
             for i, page in enumerate(doc)
         ]
     return pages
 
 
-# ===== 4: RENDERING av EN sida till bild ======
+# ===== 5: RENDERING av EN sida till bild ======
 # OCR steget skickar en sida som bild. Renderingen bor här då modulen äger PyMuPDF
 def render_page_png(pdf_path: Path, page_number: int, long_side_px: int) -> bytes:
     """

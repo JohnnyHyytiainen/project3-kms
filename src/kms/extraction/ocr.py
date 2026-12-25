@@ -15,6 +15,7 @@ from openai import APIError, OpenAI
 from kms.config import settings
 from kms.extraction.cleaning import clean_text
 from kms.extraction.pdf_extractor import (
+    ExtractedPage,
     PdfExtractionError,
     extract_pages,
     render_page_png,
@@ -31,7 +32,9 @@ OCR_TEXTS_PATH = (
 # Längsta sidan(långsida) i pixlar. Nuvarande sidor med "chalkboard" är 1920x1080 pixlar
 # från början, sidor som är mindre skalas upp till 1920x1080
 LONG_SIDE_PX = 1920
-
+# Sida med MINDRE tecken än så OCH en bild över minst 30 % av ytan har sitt innehåll i bilden.
+MAX_TEXT_CHARS = 100
+MIN_IMAGE_COVERAGE = 0.30
 
 # Systemprompten för OCR instruktionerna.
 # Versionen följer med varje sparad rad. Ändras instruktionen bumpas versionen
@@ -60,16 +63,28 @@ def load_ocr_texts(path: Path = OCR_TEXTS_PATH) -> dict[tuple[str, int], str]:
         }
 
 
-# ===== 2: Sidor utan text/som saknar text OCH saknar sparad avskrift ======
+# ====== 2: Regel för vilka sodor som skrivs av =====
+def needs_ocr(page: ExtractedPage) -> bool:
+    """
+    Will be True for a page which contents is an image.
+
+    Either a PDF-page is without text after clean_text(),
+    or it has fewer than MAX_TEXT_CHARS characters
+    and an image that covers at least MIN_IMAGE_COVERAGE.
+    """
+    text = clean_text(page.text).strip()
+    if not text:
+        return True
+    return len(text) < MAX_TEXT_CHARS and page.image_coverage >= MIN_IMAGE_COVERAGE
+
+
+# ===== 3: Sidor utan text/som saknar text OCH saknar sparad avskrift ======
 def find_missing_pages(
     repos_root: Path, ocr_texts: dict[tuple[str, int], str]
 ) -> list[tuple[Path, str, int]]:
     """
-    Every (path, file_hash, page_number) thats empty after having gone
-    through clean_text() function and has no saved transcription.
-
-    Empty follows the same rule as measure_pages() in extract.py,
-    zero characters after cleaning.
+    Every (path, file_hash, page_number) that needs_ocr() selects
+    and that has no saved transcription.
 
     The files comes from walk_source_fiiles(), the same walk as the ingestion.
     Identical files share file_hash, this way content is only transcribed once.
@@ -93,7 +108,7 @@ def find_missing_pages(
 
         for page in pages:
             key = (file_hash, page.page_number)
-            if not clean_text(page.text).strip() and key not in ocr_texts:
+            if needs_ocr(page) and key not in ocr_texts:
                 missing.append((path, file_hash, page.page_number))
     return missing
 

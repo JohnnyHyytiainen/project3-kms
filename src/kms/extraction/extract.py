@@ -22,7 +22,7 @@ from kms.config import settings
 from kms.db.models import Chunk, Document, DocumentStatus, FailureReason
 from kms.extraction.chunker import MIN_CHUNK_SIZE, Section, chunk_document
 from kms.extraction.cleaning import clean_text
-from kms.extraction.ocr import load_ocr_texts
+from kms.extraction.ocr import MAX_TEXT_CHARS, load_ocr_texts
 from kms.extraction.pdf_extractor import PdfExtractionError, extract_pages
 from kms.hashing import compute_file_hash
 
@@ -250,10 +250,11 @@ def fill_empty_pages(
     sections: list[Section], file_hash: str, ocr_texts: dict[tuple[str, int], str]
 ) -> list[Section]:
     """
-    Gives every empty PDF page its saved transcription, cleaned with clean_text().
+    Gives every empty or almost empty PDF page its saved transcription,
+    cleaned with clean_text(). Text the page already has stays, followed by the transcription.
 
-    Runs AFTER the cleaning, so empty means the same as in measure_pages():
-    zero characters after clean_text(). The lookup key is (file_hash, page),
+    Runs AFTER the cleaning. Almost empty is fewer than MAX_TEXT_CHARS characters,
+    the same limit as the OCR step. The lookup key is (file_hash, page),
     the same key the OCR step writes.
 
     A filled page gets "ocr": True in source_location, and every chunk from it carries
@@ -262,12 +263,12 @@ def fill_empty_pages(
     filled = []
     for section in sections:
         ocr_text = ocr_texts.get((file_hash, section.source_location["page"]))
-        if section.text.strip() or not ocr_text:
+        if len(section.text.strip()) >= MAX_TEXT_CHARS or not ocr_text:
             filled.append(section)
             continue
         filled.append(
             Section(
-                text=clean_text(ocr_text),
+                text=clean_text(f"{section.text}\n\n{ocr_text}"),
                 source_location={**section.source_location, "ocr": True},
             )
         )
