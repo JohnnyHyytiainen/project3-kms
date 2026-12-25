@@ -11,6 +11,8 @@
 # C: render_page_png() skalar sidans längsta sida till long_side_px, liggande och stående sida
 #
 # D: render_page_png() på en tom fil kastar PdfExtractionError, samma som extract_pages()
+#
+# E: image_coverage är den största bildens andel av sidan, en bakgrundsbild räknas bort
 
 import struct
 
@@ -73,3 +75,25 @@ def test_render_page_png_raises_on_empty_file(tmp_path):
 
     with pytest.raises(PdfExtractionError):
         render_page_png(pdf_path, 1, 1920)
+
+
+# ===== E: Största bildens andel av sidan, här räknas bakgrunden bort =====
+def test_extract_pages_measures_the_largest_image_without_the_background(tmp_path):
+    pdf_path = tmp_path / "slides.pdf"
+    # En bild med bara en färg räcker, det är bara ytan den täcker som mäts
+    image = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 10, 10), False).tobytes("png")
+    with fitz.open() as doc:
+        # Sida 1, bara en bakgrund över hela sidan, en bild på halva och en liten ikon
+        page = doc.new_page(width=800, height=400)
+        for rect in [(0, 0, 800, 400), (0, 0, 400, 400), (700, 0, 780, 40)]:
+            page.insert_image(rect, stream=image, keep_proportion=False)
+        # Sida 2, bara bakgrunden
+        page = doc.new_page(width=800, height=400)
+        page.insert_image((0, 0, 800, 400), stream=image, keep_proportion=False)
+        # Sida 3, helt tomt och ingen bild alls
+        doc.new_page(width=800, height=400)
+        doc.save(pdf_path)
+
+    coverages = [page.image_coverage for page in extract_pages(pdf_path)]
+
+    assert coverages == pytest.approx([0.5, 0.0, 0.0], abs=0.01)

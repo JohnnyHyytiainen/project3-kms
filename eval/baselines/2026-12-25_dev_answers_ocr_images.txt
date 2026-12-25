@@ -1,0 +1,108 @@
+q001 reached yes  1  grounded yes  perfect     Vad är en uppdateringsanomali i en databastabell?
+q002 reached yes  1  grounded yes  perfect     Vad menas med grain när man designar en faktatabell?
+q003 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan ETL och ELT?
+q004 reached yes  1  grounded yes  missing     Hur filtrerar man rader i en pandas DataFrame med ett reguljärt uttryck?
+q005 reached yes  1  grounded yes  perfect     Vad är software-defined assets i Dagster?
+q006 reached yes  1  grounded yes  perfect     Vad är en semantisk modell i Power BI?
+q007 reached yes  1  grounded yes  perfect     Hur installerar man Terraform på Windows?
+q008 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan överanpassning och underanpassning i maskininlärning?
+q009 reached yes  2  grounded yes  perfect     Vilken roll har silverlagret i en medallion-arkitektur?
+q010 reached yes  1  grounded yes  perfect     Hur fungerar en random forest?
+q011 reached no      grounded yes  missing     Hur läser man in en stor CSV-fil bit för bit så att minnet räcker?
+q012 reached no      grounded yes  perfect     När passar en NoSQL-databas bättre än en relationsdatabas?
+q013 reached yes  1  grounded yes  perfect     Varför kör man inte analyser direkt mot databasen som systemet använder för sina transaktioner?
+q014 reached yes  2  grounded yes  missing     Vad är det som står för beräkningskraften när man kör frågor i Snowflake?
+q015 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan AI, maskininlärning och djupinlärning?
+q016 reached yes  5  grounded yes  perfect     Hur låter man en klass återanvända kod från en annan klass i Python?
+q017 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan en rapport och en dashboard i Power BI?
+q018 reached yes  1  grounded yes  perfect     Varför ska man inte jobba direkt på main när man är flera i samma projekt?
+q019 reached yes  1  grounded yes  perfect     Hur sparar man en SQL-fråga så att den kan användas som en tabell utan att datan lagras?
+q020 reached yes  1  grounded yes  perfect     Hur låter man den som läser en Power BI-rapport växla mellan olika scenarier?
+q021 reached yes  1  grounded yes  acceptable  Hur testar man datan i en dbt-pipeline?
+q022 reached yes  2  grounded yes  perfect     Vad är skillnaden mellan att ha egna servrar och att hyra dem i molnet?
+q023 reached yes  1  grounded yes  perfect     Hur deployar man en FastAPI-app serverless i Azure?
+q024 reached yes  1  grounded yes  perfect     Hur skyddar man sig mot att det användaren skriver in körs som SQL-kod?
+q025 reached yes  1  grounded yes  acceptable  Hur kan man låta en språkmodell bedöma kvaliteten på svaren från en annan modell?
+q026 reached no      grounded yes  acceptable  Hur skriver man automatiska tester för Python-funktioner?
+q027 reached yes  2  grounded yes  perfect     Hur förhindrar man att ett Python-program kraschar när användaren matar in fel sorts värde?
+q028 reached yes  1  grounded yes  perfect     Hur använder man resultatet av en SQL-fråga inuti en annan fråga?
+q029 reached yes  2  grounded yes  missing     Hur ställer man frågor på vanligt språk mot sina tabeller i Databricks?
+q030 reached yes  1  grounded yes  perfect     Hur kan olika klasser ha metoder med samma namn som beter sig olika?
+h003 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan TCP och UDP?
+h005 reached yes  4  grounded yes  perfect     Vad är skillnaden mellan en logisk och en fysisk datamodell?
+h008 reached yes  1  grounded yes  perfect     Hur väljer man värdet på k i k-nearest neighbors?
+h009 reached yes  2  grounded yes  perfect     Vad är ett topic i Kafka?
+h010 reached yes  1  grounded yes  acceptable  Hur fungerar rollhierarkin i Snowflake?
+q031 reached yes  2  grounded yes  perfect     What does CI/CD mean and what does it do?
+q032 reached yes  1  grounded yes  perfect     How do you protect the main branch on GitHub?
+q033 reached yes  3  grounded yes  perfect     Vilka Azure-tjänster kör backenden och frontenden när RAG-appen driftsätts i Azure?
+q035 reached no      grounded yes  missing     Hur hittar man ett kommando i terminalen när man inte kommer ihåg vad det heter?
+q038 reached yes  1  grounded yes  perfect     Vilka lager finns i OSI-modellen?
+q039 reached yes  1  grounded yes  acceptable  Hur loggar man in på en server med SSH utan att skriva lösenordet varje gång?
+q041 reached yes  1  grounded yes  perfect     Hur får man ett eget skript att starta automatiskt när datorn startar i Linux?
+q042 reached yes  1  grounded yes  perfect     Hur använder man funktioner som ligger i en annan fil i ett bash-skript?
+q043 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan smal AI, generell AI och superintelligens?
+q044 reached yes  4  grounded yes  perfect     Hur skriver man en prompt som ger bättre svar från en språkmodell?
+q045 reached yes  1  grounded yes  perfect     Vad gör verktyget Deep Research i Gemini?
+q046 reached yes  1  grounded yes  perfect     Hur kan AI hjälpa till när man utforskar ett nytt dataset?
+q050 reached yes  1  grounded yes  missing     Vad händer efter förträningen för att en språkmodell ska kunna svara som en chattassistent?
+q053 reached yes  1  grounded yes  perfect     Varför försvinner datan när en Docker-container stängs av, och hur behåller man den?
+q054 reached yes  1  grounded yes  perfect     Hur ser Kafka till att händelser läses i rätt ordning när ett topic har flera partitioner?
+q055 reached yes  1  grounded yes  perfect     Hur hanterar man saknade värden i en pandas DataFrame?
+q057 reached yes  1  grounded yes  perfect     Hur kan man visa data som strömmar genom Kafka i en dashboard som uppdateras live?
+q058 reached yes  1  grounded yes  perfect     Vilka är de sju grundprinciperna i GDPR?
+q059 reached no      grounded yes  missing     Hur låter man en PydanticAI-agent anropa egna Python-funktioner?
+q063 reached yes  1  grounded yes  perfect     Vad styr temperaturen när en språkmodell genererar text?
+q065 reached yes  1  grounded yes  perfect     Hur får man Gemini att svara med data i en fast struktur som går att använda direkt i Python?
+q067 reached yes  1  grounded yes  acceptable  Hur bygger man ett chattgränssnitt i Streamlit för en PydanticAI-chattbot?
+q068 reached yes  1  grounded yes  perfect     Vad är en vektordatabas och vad används den till i en RAG-app?
+q070 reached yes  1  grounded yes  perfect     Varför räknar man tokens när man använder en språkmodell via ett API?
+q072 reached yes  1  grounded yes  perfect     Hur kan man följa varje anrop till en LLM-app i MLflow, med fråga och svar?
+q074 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan horisontell och vertikal skalning i Azure?
+q075 reached yes  1  grounded yes  perfect     Hur är resurserna i Azure organiserade, från prenumeration till enskild resurs?
+q078 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan INNER JOIN och LEFT JOIN?
+q079 reached yes  1  grounded yes  perfect     Hur räknar man fram ett värde för varje rad utifrån en grupp av rader, utan att raderna slås ihop som med GROUP BY?
+q081 reached yes  1  grounded yes  perfect     Hur bygger man en BI-dashboard ovanpå SQL-frågor med Evidence?
+q082 reached yes  1  grounded yes  perfect     Vad är Databricks och vilka delar ingår i plattformen?
+q083 reached yes  1  grounded yes  perfect     Vad innebär det att PySpark använder lazy evaluation?
+q088 reached yes  1  grounded yes  perfect     Vad är dlt och vilken del av en datapipeline sköter det?
+q091 reached yes  1  grounded yes  acceptable  Hur bygger man en dashboard i Streamlit som läser data från Snowflake?
+q093 reached yes  1  grounded yes  perfect     Vad är skillnaden mellan JSON och JSONL när man läser in stora filer?
+q097 reached yes  1  grounded yes  perfect     Hur återanvänder man samma utseende på flera diagram i matplotlib?
+q098 reached yes  1  grounded yes  perfect     Hur delar man en Power BI-rapport med kollegor som inte arbetar i samma arbetsyta?
+q102 reached yes  2  grounded yes  acceptable  Hur pekar man ut rådatan som källa i ett dbt-projekt?
+q103 reached yes  1  grounded yes  perfect     Vad betyder kardinalitet i ett ER-diagram?
+q106 reached yes  3  grounded yes  perfect     Vad skiljer en tupel från en lista i Python?
+q111 no answer        rejected yes               Hur driftsätter man en RAG-app i ett Kubernetes-kluster?
+q112 no answer        rejected yes               Hur gör man en multi-stage build i en Dockerfile för att få en mindre image?
+q116 no answer        rejected yes               Vad är skillnaden mellan Delta Lake och Apache Iceberg?
+q117 no answer        rejected yes               Hur kopplar man ett lokalt kontorsnätverk till Azure med en VPN-gateway?
+q119 no answer        rejected yes               Hur testar man en Streamlit-app automatiskt utan att öppna den i webbläsaren?
+q120 no answer        rejected yes               Hur schemalägger man ett skript med crontab i Linux?
+q121 no answer        rejected yes               Hur bygger man en DAG i Apache Airflow?
+q122 no answer        rejected yes               Hur kopplar man Power BI till data i Snowflake?
+q123 no answer        rejected yes               Hur läser man strömmande data från Kafka med Spark Structured Streaming?
+q124 no answer        rejected yes               How do I deploy to AWS or GCP?
+
+dev.jsonl, k=5, 32 candidates reranked by bge-reranker-v2-m3, ocr for pdf pages with their content in an image, deepseek-v4.1-flash-1214, answer instructions version 6, graded by Claude Opus 5.6 (CRAG labels)
+all: 75 questions
+  grounded       75/75
+  perfect 60  acceptable 8  missing 7  incorrect 0
+  crag_score     0.85
+expected document reached the model: 70 questions
+  grounded       70/70
+  perfect 59  acceptable 7  missing 4  incorrect 0
+  crag_score     0.89
+expected document did not reach the model: 5 questions
+  grounded       5/5
+  perfect 1  acceptable 1  missing 3  incorrect 0
+  crag_score     0.30
+questions without answer: 10
+  rejected       10/10
+
+
+dev.jsonl, k=5, utökad OCR          grounded  perfect  acceptable  missing  incorrect  CRAG
+alla 75 frågor med svar             75/75     60       8           7        0          0,85
+rätt dokument nådde modellen        70/70     59       7           4        0          0,89
+rätt dokument nådde inte fram       5/5       1        1           3        0          0,30
+frågor utan svar, 10                rejected 10/10

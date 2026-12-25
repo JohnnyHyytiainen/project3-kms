@@ -99,9 +99,9 @@ uv run python -m kms.embedding.reconcile
 
 | Step | What it does |
 |---|---|
-| OCR | Transcribes pdf pages that have no text with the answer model, and appends them to `data/ocr/ocr_pages.jsonl` (gitignored). Pages already in the file are skipped, so a second run prints `0 to transcribe` |
+| OCR | Transcribes pdf pages with their content in an image with the answer model, and appends them to `data/ocr/ocr_pages.jsonl` (gitignored). Pages already in the file are skipped, so a second run prints `0 to transcribe` |
 | Ingestion | Registers every file in `repos_for_data/` in `documents`, `source_files` and `courses`, with status `PENDING` |
-| Extraction | Reads each `PENDING` document, cleans the text, fills empty pdf pages from the OCR file and writes chunks to Postgres. Status `EXTRACTED`, or `FAILED` with a reason |
+| Extraction | Reads each `PENDING` document, cleans the text, fills empty and almost empty pdf pages from the OCR file and writes chunks to Postgres. Status `EXTRACTED`, or `FAILED` with a reason |
 | Embedding | Embeds the chunks of each `EXTRACTED` document and writes the vectors to ChromaDB. Status `EMBEDDED` |
 | Reconcile | Checks Postgres against ChromaDB in both directions and prints `Reconciliation is OK` when every chunk has its vector and every vector its chunk |
 

@@ -1,0 +1,25 @@
+q002 chroma  1 reranked  1 Vad menas med grain när man designar en faktatabell?
+q004 chroma  1 reranked  1 Hur filtrerar man rader i en pandas DataFrame med ett reguljärt uttryck?
+q005 chroma  1 reranked  1 Vad är software-defined assets i Dagster?
+q006 chroma  1 reranked  1 Vad är en semantisk modell i Power BI?
+q007 chroma  1 reranked  1 Hur installerar man Terraform på Windows?
+q008 chroma  1 reranked  1 Vad är skillnaden mellan överanpassning och underanpassning i maskininlärning?
+q012 chroma  1 reranked  6 När passar en NoSQL-databas bättre än en relationsdatabas?
+q019 chroma  1 reranked  1 Hur sparar man en SQL-fråga så att den kan användas som en tabell utan att datan lagras?
+q023 chroma  1 reranked  1 Hur deployar man en FastAPI-app serverless i Azure?
+q026 chroma  1 reranked  6 Hur skriver man automatiska tester för Python-funktioner?
+h009 chroma  1 reranked  2 Vad är ett topic i Kafka?
+q032 chroma  1 reranked  1 How do you protect the main branch on GitHub?
+q038 chroma  1 reranked  1 Vilka lager finns i OSI-modellen?
+q043 chroma  1 reranked  1 Vad är skillnaden mellan smal AI, generell AI och superintelligens?
+q070 chroma  1 reranked  1 Varför räknar man tokens när man använder en språkmodell via ett API?
+
+control.jsonl: 15 questions with answer, 32 candidates
+                   chroma reranked
+  hit_rate@1         1.00     0.80
+  hit_rate@3         1.00     0.87
+  hit_rate@5         1.00     0.87
+  hit_rate@10        1.00     1.00
+  mrr@10             1.00     0.86
+
+rerank: 15 calls, mean 0.10 s, median 0.09 s, max 0.16 s

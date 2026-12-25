@@ -7,12 +7,15 @@
 # A: Saknad fil ska ge en tom dict, extraction uppför sig så som den ska göra innan OCR
 # B: Raderna ska läsas till {(file_hash, sida): text}, en tom avskrift är också en avskrift
 # C: Urvalet, endast tomma pdf sidor, en gång per innehåll och inte dom som redan har en avskrift
+# D: Regeln needs_ocr(), en sida utan text eller en sida med lite text bredvid en stor bild
 
 import json
 
 import fitz
+import pytest
 
-from kms.extraction.ocr import find_missing_pages, load_ocr_texts
+from kms.extraction.ocr import find_missing_pages, load_ocr_texts, needs_ocr
+from kms.extraction.pdf_extractor import ExtractedPage
 from kms.hashing import compute_file_hash
 
 
@@ -73,3 +76,23 @@ def test_find_missing_pages_selects_empty_pages_once_per_content(tmp_path, capsy
 
     # Med en sparad avskrift för sidan finns inget kvar att skriva av
     assert find_missing_pages(tmp_path, {(file_hash, 2): "avskrift"}) == []
+
+
+# ===== D: REGELN FÖR VILKA SIDOR SOM SKRIVS AV =====
+@pytest.mark.parametrize(
+    ("text", "image_coverage", "expected"),
+    [
+        ("", 0.0, True),  # Har ingen text alls
+        ("ETL\n(Load)", 0.77, True),  # En sidan med tabellen ETL vs ELT
+        ("Bella the rabbit", 0.30, True),  # Precis på bildens gräns
+        ("Bella the rabbit", 0.29, False),  # Bilden är för liten
+        ("b" * 99, 0.77, True),  # Den sista längden som räknas som lite text
+        ("b" * 100, 0.77, False),  # Sidan har egen text
+    ],
+)
+def test_needs_ocr_selects_pages_with_their_content_in_an_image(
+    text, image_coverage, expected
+):
+    page = ExtractedPage(page_number=1, text=text, image_coverage=image_coverage)
+
+    assert needs_ocr(page) is expected
