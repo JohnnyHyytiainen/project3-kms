@@ -1,0 +1,62 @@
+h001 chroma  2 reranked  2 Vad är skillnaden mellan en naturlig nyckel och en surrogatnyckel?
+h002 chroma  1 reranked  1 Vad är en KPI och vad används den till?
+h004 chroma  7 reranked  2 Vad gör man när Python inte fungerar i terminalen efter installationen på Windows?
+h006 chroma  1 reranked  1 Vad är skillnaden mellan dbt Core och dbt Cloud?
+h007 chroma  1 reranked  1 Vad används sigmoidfunktionen till i logistisk regression?
+q034 chroma  2 reranked  1 Vad används OIDC till i deployen?
+q036 chroma  1 reranked  1 Vad är skillnaden mellan find och locate när man söker efter filer i Linux?
+q037 chroma  1 reranked  1 Vad betyder siffrorna i 755 när man ändrar rättigheterna på en fil?
+q040 chroma  4 reranked  - Hur sparar man par av nycklar och värden i ett bash-skript?
+q047 chroma  1 reranked  1 Vad kan man göra med NotebookLM?
+q048 chroma  1 reranked  1 Hur kan man skapa en PowerPoint-presentation med hjälp av en AI-chatt?
+q049 chroma  1 reranked  1 Hur kan ett AI-verktyg som sorterar jobbansökningar bli orättvist mot kvinnor?
+q051 chroma  1 reranked  1 Vad är skillnaden mellan strömmande data och batchdata?
+q052 chroma  2 reranked  2 Vad är skillnaden mellan en Docker-image och en container?
+q056 chroma  1 reranked  1 Hur bygger man en pipeline som hämtar data från ett API, skickar den genom Kafka och sparar den i Postgres?
+q060 chroma  1 reranked  1 Hur kan man se vad en PydanticAI-agent gör steg för steg, med varje anrop till modellen?
+q061 chroma  - reranked  7 Hur kan man hämta innehållet från en webbsida så att en språkmodell kan använda det?
+q062 chroma  1 reranked  1 Vad var AI-vintrarna och varför uppstod de?
+q064 chroma  1 reranked  1 Vad händer om man skapar en Pydantic-modell med ett värde av fel typ?
+q066 chroma  2 reranked  1 Vilka HTTP-metoder hör till de fyra CRUD-operationerna i ett API byggt med FastAPI?
+q069 chroma  1 reranked  1 Varför behövs LLMOps när en LLM-app redan är i drift?
+q071 chroma  5 reranked 10 Hur versionshanterar man prompter med MLflow?
+q073 chroma  2 reranked  1 Hur paketerar man en RAG-app med separat backend och frontend i Docker-containrar?
+q076 chroma  3 reranked  2 Vad är skillnaden mellan WHERE och HAVING när man grupperar data i SQL?
+q077 chroma  1 reranked  1 Hur behåller man dubbletterna när man slår ihop resultaten från två SQL-frågor?
+q080 chroma  2 reranked  5 Hur hindrar man att en kolumn i en tabell får tomma värden eller samma värde två gånger?
+q084 chroma  2 reranked  7 Hur får man in rådata i bronslagret i Databricks?
+q085 chroma  1 reranked  1 Hur håller man koll på kostnaderna i Azure så att de inte drar iväg?
+q086 chroma  2 reranked  1 Hur skapar man ett lagringskonto i Azure och laddar upp lokala filer dit med Terraform?
+q087 chroma  1 reranked  1 Vad är en data mart och varför bygger man dem ovanpå ett datalager?
+q089 chroma  1 reranked  1 Hur genererar man dokumentation för ett dbt-projekt och visar den i webbläsaren?
+q090 chroma  1 reranked  1 Hur flyttar man data från en transaktionsdatabas till ett datalager med dlt?
+q092 chroma  1 reranked  1 Vad är HTTP-statuskoder och vad betyder grupperna från 1xx till 5xx?
+q094 chroma  3 reranked  5 Hur är en anslutningssträng till en PostgreSQL-databas uppbyggd?
+q095 chroma  - reranked  - Varför räcker inte webbläsaren för att testa ett API, och vad kan man använda i stället?
+q096 chroma  1 reranked  2 Vad är skillnaden mellan explorativ och förklarande dataanalys när man visar resultat för beslutsfattare?
+q099 chroma  5 reranked  1 Hur strukturerar man en större Streamlit-app så att den blir lätt att bygga ut?
+q100 chroma  1 reranked  1 Hur hämtar man jobbannonser från JobTech-API:t och laddar in dem med dlt?
+q101 chroma  1 reranked  1 Hur kopplar man DBeaver till en DuckDB-databas?
+q104 chroma  1 reranked  1 Vad krävs för att en tabell ska uppfylla tredje normalformen?
+q105 chroma  1 reranked  1 Hur kopplar man Python till en lokal MongoDB-databas?
+q107 chroma  1 reranked  1 Hur ska variabler, funktioner och klasser namnges enligt Pythons stilguide?
+q108 chroma  3 reranked  2 Hur skyddar man attributen i en Python-klass så att de inte kan ändras hur som helst utifrån?
+q109 chroma  1 reranked  1 Hur kan regularisering minska överanpassning i en regressionsmodell?
+q110 chroma  3 reranked  3 Hur gör man en tränad scikit-learn-modell tillgänglig för andra program via ett API?
+
+test.jsonl: 45 questions with answer, 32 candidates
+                   chroma reranked
+  hit_rate@1         0.60     0.69
+  hit_rate@3         0.87     0.84
+  hit_rate@5         0.93     0.89
+  hit_rate@10        0.96     0.96
+  mrr@10             0.74     0.78
+
+rerank: 45 calls, mean 0.10 s, median 0.10 s, max 0.16 s
+
+test.jsonl: 5 questions without answer
+q113 Hur skapar man ett index i PostgreSQL för att snabba upp en långsam fråga?
+q114 Hur begränsar man vilka rader olika användare får se i en Power BI-rapport?
+q115 Hur konfigurerar man SELinux i Oracle Linux?
+q118 Hur finjusterar man en öppen språkmodell på egen data med LoRA?
+q125 What is the capital of Mars?

@@ -1,0 +1,97 @@
+q001 chroma  2 reranked  1 Vad är en uppdateringsanomali i en databastabell?
+q002 chroma  1 reranked  1 Vad menas med grain när man designar en faktatabell?
+q003 chroma  6 reranked  6 Vad är skillnaden mellan ETL och ELT?
+q004 chroma  1 reranked  1 Hur filtrerar man rader i en pandas DataFrame med ett reguljärt uttryck?
+q005 chroma  1 reranked  1 Vad är software-defined assets i Dagster?
+q006 chroma  1 reranked  1 Vad är en semantisk modell i Power BI?
+q007 chroma  1 reranked  1 Hur installerar man Terraform på Windows?
+q008 chroma  1 reranked  1 Vad är skillnaden mellan överanpassning och underanpassning i maskininlärning?
+q009 chroma  1 reranked  2 Vilken roll har silverlagret i en medallion-arkitektur?
+q010 chroma  1 reranked  1 Hur fungerar en random forest?
+q011 chroma  3 reranked  - Hur läser man in en stor CSV-fil bit för bit så att minnet räcker?
+q012 chroma  1 reranked  6 När passar en NoSQL-databas bättre än en relationsdatabas?
+q013 chroma  1 reranked  1 Varför kör man inte analyser direkt mot databasen som systemet använder för sina transaktioner?
+q014 chroma  4 reranked  - Vad är det som står för beräkningskraften när man kör frågor i Snowflake?
+q015 chroma  1 reranked  1 Vad är skillnaden mellan AI, maskininlärning och djupinlärning?
+q016 chroma  4 reranked  4 Hur låter man en klass återanvända kod från en annan klass i Python?
+q017 chroma  1 reranked  1 Vad är skillnaden mellan en rapport och en dashboard i Power BI?
+q018 chroma  1 reranked  1 Varför ska man inte jobba direkt på main när man är flera i samma projekt?
+q019 chroma  1 reranked  1 Hur sparar man en SQL-fråga så att den kan användas som en tabell utan att datan lagras?
+q020 chroma  1 reranked  1 Hur låter man den som läser en Power BI-rapport växla mellan olika scenarier?
+q021 chroma  1 reranked  1 Hur testar man datan i en dbt-pipeline?
+q022 chroma  1 reranked  2 Vad är skillnaden mellan att ha egna servrar och att hyra dem i molnet?
+q023 chroma  1 reranked  1 Hur deployar man en FastAPI-app serverless i Azure?
+q024 chroma  1 reranked  1 Hur skyddar man sig mot att det användaren skriver in körs som SQL-kod?
+q025 chroma  - reranked  1 Hur kan man låta en språkmodell bedöma kvaliteten på svaren från en annan modell?
+q026 chroma  1 reranked  6 Hur skriver man automatiska tester för Python-funktioner?
+q027 chroma  1 reranked  2 Hur förhindrar man att ett Python-program kraschar när användaren matar in fel sorts värde?
+q028 chroma  5 reranked  1 Hur använder man resultatet av en SQL-fråga inuti en annan fråga?
+q029 chroma  8 reranked  2 Hur ställer man frågor på vanligt språk mot sina tabeller i Databricks?
+q030 chroma  4 reranked  1 Hur kan olika klasser ha metoder med samma namn som beter sig olika?
+h003 chroma  1 reranked  1 Vad är skillnaden mellan TCP och UDP?
+h005 chroma  4 reranked  4 Vad är skillnaden mellan en logisk och en fysisk datamodell?
+h008 chroma  1 reranked  1 Hur väljer man värdet på k i k-nearest neighbors?
+h009 chroma  1 reranked  2 Vad är ett topic i Kafka?
+h010 chroma  1 reranked  1 Hur fungerar rollhierarkin i Snowflake?
+q031 chroma  4 reranked  2 What does CI/CD mean and what does it do?
+q032 chroma  1 reranked  1 How do you protect the main branch on GitHub?
+q033 chroma  3 reranked  3 Vilka Azure-tjänster kör backenden och frontenden när RAG-appen driftsätts i Azure?
+q035 chroma  - reranked  - Hur hittar man ett kommando i terminalen när man inte kommer ihåg vad det heter?
+q038 chroma  1 reranked  1 Vilka lager finns i OSI-modellen?
+q039 chroma  1 reranked  1 Hur loggar man in på en server med SSH utan att skriva lösenordet varje gång?
+q041 chroma  1 reranked  1 Hur får man ett eget skript att starta automatiskt när datorn startar i Linux?
+q042 chroma  1 reranked  1 Hur använder man funktioner som ligger i en annan fil i ett bash-skript?
+q043 chroma  1 reranked  1 Vad är skillnaden mellan smal AI, generell AI och superintelligens?
+q044 chroma  2 reranked  4 Hur skriver man en prompt som ger bättre svar från en språkmodell?
+q045 chroma  1 reranked  1 Vad gör verktyget Deep Research i Gemini?
+q046 chroma  1 reranked  1 Hur kan AI hjälpa till när man utforskar ett nytt dataset?
+q050 chroma  1 reranked  1 Vad händer efter förträningen för att en språkmodell ska kunna svara som en chattassistent?
+q053 chroma  1 reranked  1 Varför försvinner datan när en Docker-container stängs av, och hur behåller man den?
+q054 chroma  1 reranked  1 Hur ser Kafka till att händelser läses i rätt ordning när ett topic har flera partitioner?
+q055 chroma  1 reranked  1 Hur hanterar man saknade värden i en pandas DataFrame?
+q057 chroma  1 reranked  1 Hur kan man visa data som strömmar genom Kafka i en dashboard som uppdateras live?
+q058 chroma  1 reranked  1 Vilka är de sju grundprinciperna i GDPR?
+q059 chroma  4 reranked  6 Hur låter man en PydanticAI-agent anropa egna Python-funktioner?
+q063 chroma  1 reranked  1 Vad styr temperaturen när en språkmodell genererar text?
+q065 chroma  1 reranked  1 Hur får man Gemini att svara med data i en fast struktur som går att använda direkt i Python?
+q067 chroma  2 reranked  1 Hur bygger man ett chattgränssnitt i Streamlit för en PydanticAI-chattbot?
+q068 chroma  1 reranked  1 Vad är en vektordatabas och vad används den till i en RAG-app?
+q070 chroma  1 reranked  1 Varför räknar man tokens när man använder en språkmodell via ett API?
+q072 chroma  1 reranked  1 Hur kan man följa varje anrop till en LLM-app i MLflow, med fråga och svar?
+q074 chroma  1 reranked  1 Vad är skillnaden mellan horisontell och vertikal skalning i Azure?
+q075 chroma  1 reranked  1 Hur är resurserna i Azure organiserade, från prenumeration till enskild resurs?
+q078 chroma  1 reranked  1 Vad är skillnaden mellan INNER JOIN och LEFT JOIN?
+q079 chroma  7 reranked  1 Hur räknar man fram ett värde för varje rad utifrån en grupp av rader, utan att raderna slås ihop som med GROUP BY?
+q081 chroma  1 reranked  1 Hur bygger man en BI-dashboard ovanpå SQL-frågor med Evidence?
+q082 chroma  2 reranked  1 Vad är Databricks och vilka delar ingår i plattformen?
+q083 chroma  1 reranked  1 Vad innebär det att PySpark använder lazy evaluation?
+q088 chroma  5 reranked  1 Vad är dlt och vilken del av en datapipeline sköter det?
+q091 chroma  1 reranked  1 Hur bygger man en dashboard i Streamlit som läser data från Snowflake?
+q093 chroma  1 reranked  1 Vad är skillnaden mellan JSON och JSONL när man läser in stora filer?
+q097 chroma  1 reranked  1 Hur återanvänder man samma utseende på flera diagram i matplotlib?
+q098 chroma  1 reranked  1 Hur delar man en Power BI-rapport med kollegor som inte arbetar i samma arbetsyta?
+q102 chroma  1 reranked  1 Hur pekar man ut rådatan som källa i ett dbt-projekt?
+q103 chroma  1 reranked  1 Vad betyder kardinalitet i ett ER-diagram?
+q106 chroma  1 reranked  3 Vad skiljer en tupel från en lista i Python?
+
+dev.jsonl: 75 questions with answer, 32 candidates
+                   chroma reranked
+  hit_rate@1         0.75     0.76
+  hit_rate@3         0.83     0.87
+  hit_rate@5         0.93     0.91
+  hit_rate@10        0.97     0.96
+  mrr@10             0.81     0.83
+
+rerank: 75 calls, mean 0.21 s, median 0.10 s, max 1.23 s
+
+dev.jsonl: 10 questions without answer
+q111 Hur driftsätter man en RAG-app i ett Kubernetes-kluster?
+q112 Hur gör man en multi-stage build i en Dockerfile för att få en mindre image?
+q116 Vad är skillnaden mellan Delta Lake och Apache Iceberg?
+q117 Hur kopplar man ett lokalt kontorsnätverk till Azure med en VPN-gateway?
+q119 Hur testar man en Streamlit-app automatiskt utan att öppna den i webbläsaren?
+q120 Hur schemalägger man ett skript med crontab i Linux?
+q121 Hur bygger man en DAG i Apache Airflow?
+q122 Hur kopplar man Power BI till data i Snowflake?
+q123 Hur läser man strömmande data från Kafka med Spark Structured Streaming?
+q124 How do I deploy to AWS or GCP?

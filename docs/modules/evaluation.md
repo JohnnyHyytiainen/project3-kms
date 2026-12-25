@@ -27,7 +27,7 @@ One question per line:
 |---|---|---|
 | `dev.jsonl` | 75 with an answer, 10 without | Every measurement during development |
 | `control.jsonl` | 15, one per course, all with an answer | Every question must stay at rank 1 in ChromaDB's order. A drop means the index or the search is broken |
-| `test.jsonl` | 45 with an answer, 5 without | Read once, at the final measurement |
+| `test.jsonl` | 45 with an answer, 5 without | Read at the final measurement. Read twice on 2026-12-25, before and after the OCR step took pages with their content in an image. The change came from a question in the dev set |
 
 ## Retrieval harness
 
@@ -71,7 +71,9 @@ An LLM grades the whole file, and runs that are compared are graded by the same 
 | `2026-12-17_dev_after_split.txt` | Retrieval on the dev set after the split into dev, control and test |
 | `2026-12-17_dev_answers_v1.txt`, `2026-12-17_dev_answers_v6.txt` | Answers with instructions version 1 and 6 |
 | `2026-12-19_dev_reranked.txt`, `2026-12-19_dev_answers_v6_rerank.txt` | Retrieval in both orders, and answers, with reranking |
-| `2026-12-19_dev_reranked_ocr.txt`, `2026-12-19_dev_answers_v6_rerank_ocr.txt` | The same after OCR. **The current baselines** |
+| `2026-12-19_dev_reranked_ocr.txt`, `2026-12-19_dev_answers_v6_rerank_ocr.txt` | The same after OCR |
+| `2026-12-25_dev_reranked.txt`, `2026-12-25_test_reranked.txt`, `2026-12-25_dev_answers.txt`, `2026-12-25_test_answers.txt` | The final measurement, before the change to the OCR step |
+| `2026-12-25_control_ocr_images.txt`, `2026-12-25_dev_reranked_ocr_images.txt`, `2026-12-25_test_reranked_ocr_images.txt`, `2026-12-25_dev_answers_ocr_images.txt`, `2026-12-25_test_answers_ocr_images.txt` | The same after the OCR step took pages with their content in an image. **The current baselines** |
 
 A retrieval line reads `q001 chroma  2 reranked  1 <question>`: the rank of the first expected document in each order. An answer line reads `q001 reached yes  1  grounded yes  perfect  <question>`: whether an expected document reached the model and at which rank, then the grading.
 
