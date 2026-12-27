@@ -86,3 +86,4 @@ Retrieval has no command of its own. It runs inside the API, the retrieval harne
 ## Known limitations
 
 - **A random draw across every course follows the number of chunks.** A course with more material is drawn more often.
+- **The example data of the labs is part of the random draw.** Four AI courses use texts about animals as test data for RAG: eight documents, all in folders named `data`. Counted on 2026-12-27, they are 7 percent of the draw across every course, and 29 to 52 percent of the draw in the four courses. A quiz or an exam with no topic can therefore ask about fish or rabbits. With a topic, the search chooses the sources.
