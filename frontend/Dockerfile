@@ -16,6 +16,8 @@ WORKDIR /app
 # Andra skyddet mot .env, efter .dockerignore
 COPY pyproject.toml uv.lock .python-version ./
 COPY src ./src
+# Temat, läses från mappen där streamlit startas
+COPY .streamlit ./.streamlit
 
 # ===== INSTALLATION AV NÖDVÄNDIGA DEPS =====
 # --frozen = vägrar om uv.lock inte matchar pyproject.toml
