@@ -176,7 +176,7 @@ uv sync
 uv run streamlit run src/kms_frontend/app.py
 ```
 
-Set `KMS_API_KEY` in `frontend/.env` to the same value as in `.env`. The page opens on `http://localhost:8501`. It is its own uv project and reads only `frontend/.env`, once per server process, so a changed value needs a restart of the page.
+Set `KMS_API_KEY` in `frontend/.env` to the same value as in `.env`. The page opens on `http://localhost:8501`. Start it from `frontend/`, where Streamlit finds the theme in `.streamlit/config.toml`. It is its own uv project and reads only `frontend/.env`, once per server process, so a changed value needs a restart of the page.
 
 ## 7. Evaluation
 
