@@ -198,7 +198,7 @@ To keep a run, pipe it to a file. `PYTHONUTF8=1` keeps Swedish characters intact
 PYTHONUTF8=1 uv run python -m kms.evaluation.harness | tee <file>.txt
 ```
 
-Results are saved dated in `eval/baselines/`. `tools/draw_eval_split.py` drew the test set once with a fixed seed and refuses a second run.
+A measurement that is kept gets a folder in `eval/baselines/` and a row in [eval/README.md](../eval/README.md). `tools/draw_eval_split.py` drew the test set once with a fixed seed and refuses a second run.
 
 ## 8. Tests and code quality
 

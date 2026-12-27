@@ -9,7 +9,8 @@ Two scripts measure the system against question sets checked by hand. The retrie
 | `src/kms/evaluation/harness.py` | `EvaluationPair`, `load_pairs()`, `split_by_answer()`, `expected_documents()`, `first_hit_rank()`, the summaries and `run_eval()` |
 | `src/kms/evaluation/answers_evaluation.py` | `format_answer()` and `run_answers()`. Reuses the loading and splitting from the harness |
 | `eval/dev.jsonl`, `eval/control.jsonl`, `eval/test.jsonl` | The question sets |
-| `eval/baselines/` | One dated file per measurement that was kept |
+| `eval/README.md` | The result of every measurement, what changed before it and which can be compared |
+| `eval/baselines/` | One folder per measurement that was kept |
 | `eval/archive/` | The inputs the test set was drawn from |
 | `tools/draw_eval_split.py` | Drew the test set once, per course and with a fixed seed. Refuses a second run |
 
@@ -62,20 +63,9 @@ An LLM grades the whole file, and runs that are compared are graded by the same 
 
 ## Baselines
 
-| File | Measures |
-|---|---|
-| `2026-11-08_dev.txt`, `2026-11-08_holdout.txt` | Retrieval, first baseline on the first dev set and the hold-out set |
-| `2026-11-12_dev_after_cleaning.txt` | Retrieval after text cleaning |
-| `2026-11-22_dev_answers.txt` | Answers, first baseline, with the earlier GLM model |
-| `2026-12-16_dev_after_linux.txt` | Retrieval after the last course was added and the corpus was locked |
-| `2026-12-17_dev_after_split.txt` | Retrieval on the dev set after the split into dev, control and test |
-| `2026-12-17_dev_answers_v1.txt`, `2026-12-17_dev_answers_v6.txt` | Answers with instructions version 1 and 6 |
-| `2026-12-19_dev_reranked.txt`, `2026-12-19_dev_answers_v6_rerank.txt` | Retrieval in both orders, and answers, with reranking |
-| `2026-12-19_dev_reranked_ocr.txt`, `2026-12-19_dev_answers_v6_rerank_ocr.txt` | The same after OCR |
-| `2026-12-25_dev_reranked.txt`, `2026-12-25_test_reranked.txt`, `2026-12-25_dev_answers.txt`, `2026-12-25_test_answers.txt` | The final measurement, before the change to the OCR step |
-| `2026-12-25_control_ocr_images.txt`, `2026-12-25_dev_reranked_ocr_images.txt`, `2026-12-25_test_reranked_ocr_images.txt`, `2026-12-25_dev_answers_ocr_images.txt`, `2026-12-25_test_answers_ocr_images.txt` | The same after the OCR step took pages with their content in an image. **The current baselines** |
+Every measurement that was kept has a numbered folder in `eval/baselines/` and a row in [eval/README.md](../../eval/README.md), which shows the results side by side.
 
-A retrieval line reads `q001 chroma  2 reranked  1 <question>`: the rank of the first expected document in each order. An answer line reads `q001 reached yes  1  grounded yes  perfect  <question>`: whether an expected document reached the model and at which rank, then the grading.
+A retrieval line reads `q001 chroma  2 reranked  1 <question>`: the rank of the first expected document in each order. Measurements 1 to 5 have one rank per question, in ChromaDB's order. An answer line reads `q001 reached yes  1  grounded yes  perfect  <question>`: whether an expected document reached the model and at which rank, then the grading.
 
 ## How it runs
 

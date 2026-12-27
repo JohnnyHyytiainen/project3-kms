@@ -1,3 +1,3 @@
 # Baselines
 
-One dated file per measurement that was kept. What each file measures, how to read a line and which files are current: see [docs/modules/evaluation.md](../../docs/modules/evaluation.md#baselines).
+One folder per measurement that was kept, in the order they were made. The results side by side, and what changed before each one, are in [eval/README.md](../README.md).
