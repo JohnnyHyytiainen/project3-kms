@@ -7,6 +7,7 @@ The question view.
 
 The user limits the search to courses in the sidebar and asks in the chat box.
 The questions and answers of the visit are shown as a message history.
+The button in the web on the first page opens the view with a question and courses.
 """
 
 import streamlit as st
@@ -49,6 +50,10 @@ def show_message(message: dict) -> None:
 client = get_client()
 
 
+# Valet från nätet på första sidan, pop() gör att det används en gång
+web_choice = st.session_state.pop("web_choice", None)
+
+
 # ===== 3: Kurserna i sidopanelen =====
 # Utan kurslista söks det på alla kurser
 with st.sidebar:
@@ -57,6 +62,9 @@ with st.sidebar:
     except ApiError as exc:
         st.error(str(exc))
         course_list = []
+    if web_choice:
+        # Rutan tar bort en kurs som inte finns i listan
+        st.session_state.courses = web_choice["courses"]
     # Tom lista == inget filter i API't, samma sökning som utan kursval
     courses = course_picker(course_list)
 
@@ -73,7 +81,10 @@ with history:
 
 
 # ===== 5: Körs bara där en fråga skickades =====
-if question := st.chat_input("Ask a question about the course material."):
+question = st.chat_input("Ask a question about the course material.")
+if web_choice:
+    question = web_choice["question"]
+if question:
     with history:
         # Frågan ska sparas och ritas/skrivas direkt, innan API't ens svarar
         question_message = {"role": "user", "content": question}
