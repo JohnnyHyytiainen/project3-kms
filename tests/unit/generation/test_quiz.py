@@ -6,6 +6,7 @@
 # A1: En bokstav som rätt svar nekas. DeepSeek skrev så i ett helt quiz om Bella 2026-12-22.
 # B1: Ett kort svar som är riktig text godkänns.
 # C1: Det rätta svaret får inte stå bland de felaktiga, vyn jämför texten.
+# D1: En bokstav framför texten tas bort från alla fyra alternativen.
 #
 # Del 2: generate_quiz() med modellen utbytt
 # A2: Källorna, antalet, språket och ämnet når modellen. Två uppsättningar av värden.
@@ -50,7 +51,7 @@ def test_letter_as_correct_answer_is_rejected(letter):
 
 
 # B1:
-@pytest.mark.parametrize("answer", ["OVER", "2", "ls"])
+@pytest.mark.parametrize("answer", ["OVER", "2", "ls", "A rabbit"])
 def test_short_correct_answer_is_accepted(answer):
     question = QuizQuestion(**make_question(correct_answer=answer))
 
@@ -63,6 +64,20 @@ def test_correct_answer_among_the_wrong_ones_is_rejected():
 
     with pytest.raises(ValidationError, match="same text"):
         QuizQuestion(**make_question(wrong_answers=wrong_answers))
+
+
+# D1:
+@pytest.mark.parametrize("mark", [".", ")"])
+def test_label_is_removed_from_every_option(mark):
+    question = QuizQuestion(
+        **make_question(
+            correct_answer=f"A{mark} A rabbit",
+            wrong_answers=[f"B{mark} A cat", f"C{mark} A dog", f"D{mark} A rooster"],
+        )
+    )
+
+    assert question.correct_answer == "A rabbit"
+    assert question.wrong_answers == ["A cat", "A dog", "A rooster"]
 
 
 # ====== Del 2: generate_quiz() ======

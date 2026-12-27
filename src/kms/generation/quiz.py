@@ -3,6 +3,7 @@
 # Kod: Engelska
 # Kommentarer: Svenska
 
+import re
 from pydantic import BaseModel, Field, model_validator
 from pydantic_ai import Agent, NativeOutput
 
@@ -10,6 +11,9 @@ from kms.config import settings
 from kms.generation.agent import build_answer_model
 from kms.generation.quiz_instructions import QUIZ_INSTRUCTIONS, build_quiz_prompt
 from kms.retrieval.search import SearchHit
+
+# Regex för att ta kunna ta bort missvisande svarsalternativ som hamnar i fel ordning
+OPTION_LABEL = re.compile(r"^[A-D][.):]\s+")
 
 
 # ===== 1: Formen på EN fråga och på HELA svaret från modellen =====
@@ -30,11 +34,15 @@ class QuizQuestion(BaseModel):
         """
         The correct answer is written out in full, and all four options differ.
         The page compares the chosen text with correct_answer.
+        A label in front of an option, like "A", "C", is removed.
         """
         if self.correct_answer.strip(" .):").upper() in ("A", "B", "C", "D"):
             raise ValueError(
                 "correct_answer is a letter, write the full text of the correct answer"
             )
+        # Modellen kan ibland en bokstav framför och API't blandar sen ordningen, det leder till förvirring
+        self.correct_answer = OPTION_LABEL.sub("", self.correct_answer)
+        self.wrong_answers = [OPTION_LABEL.sub("", text) for text in self.wrong_answers]
         if len({self.correct_answer, *self.wrong_answers}) != 4:
             raise ValueError(
                 "Two options have the same text, write four different ones"
