@@ -117,7 +117,7 @@ The answer is judged against the source. Own words, spelling mistakes and anothe
 
 ## Decisions worth knowing
 
-- **The instructions are versioned in code with git.** Each version is kept in `docs/prompts/`, and the answer baselines in `eval/baselines/` from 2026-12-17 on carry the version in their file name, such as `_v6`.
+- **The instructions are versioned in code with git.** Each version is kept in `docs/prompts/`, and every answer measurement in `eval/baselines/` from 2026-12-17 on names the version in its summary.
 - **The source type stands in each source's header.** The model can only follow a rule about transcripts if it can see which sources are transcripts.
 - **Imports go one way.** `agent.py` imports `agent_instructions.py`, in that direction only, so the instructions and the prompt can be tested with no model.
 - **The agent is created once, when the module is imported.** Tests replace its model with `answer_agent.override(model=TestModel())`, and `tests/unit/conftest.py` blocks every real model call.

@@ -87,7 +87,7 @@ The labels come from CRAG (Meta, 2024): perfect gives 1 point, acceptable 0.5, m
 - **The answer instructions were rewritten to version 6.** Earlier versions made up code from misheard lecture transcripts. Every source now carries its type, and the instructions build on it.
 - **OCR covers more pages.** One question led to a comparison table stored as an image on a slide. The wider rule made 183 more pages searchable, 333 in total.
 
-The method, the question sets and every saved measurement are described in [docs/modules/evaluation.md](docs/modules/evaluation.md).
+Every measurement since November is listed side by side in [eval/README.md](eval/README.md), and the method is described in [docs/modules/evaluation.md](docs/modules/evaluation.md).
 
 ## Quickstart
 
@@ -227,7 +227,7 @@ Why each one was chosen is in [docs/tech_stack.md](docs/tech_stack.md).
 | [docs/tech_stack.md](docs/tech_stack.md) | What each technology does and why it is here |
 | [docs/modules/](docs/modules/) | One page per module: [ingestion](docs/modules/ingestion.md), [extraction](docs/modules/extraction.md), [embedding](docs/modules/embedding.md), [retrieval](docs/modules/retrieval.md), [generation](docs/modules/generation.md), [evaluation](docs/modules/evaluation.md), [api](docs/modules/api.md), [db](docs/modules/db.md) and [tests](docs/modules/tests.md) |
 | [docs/prompts/](docs/prompts/) | Every version of the instructions to the language model |
-| [eval/baselines/](eval/baselines/) | Every measurement that was kept |
+| [eval/README.md](eval/README.md) | The result of every measurement, and which can be compared |
 
 ```
 src/kms/       the pipeline, the search, the answers and the API
