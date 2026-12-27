@@ -23,7 +23,7 @@ tests/unit/
                              test_source_chunk.py
 ```
 
-`frontend/tests/unit/` mirrors `kms_frontend` the same way: `test_api_client.py`, `test_app.py`, `test_components.py` and `test_config.py`, and one file per view in `app_pages/`, `test_ask.py`, `test_exam.py` and `test_quiz.py`. Its `conftest.py` gives every test its own settings, empty caches and a fake course list.
+`frontend/tests/unit/` mirrors `kms_frontend` the same way: `test_api_client.py`, `test_app.py`, `test_components.py`, `test_config.py` and `test_topic_web.py`, and one file per view in `app_pages/`, `test_home.py`, `test_ask.py`, `test_exam.py` and `test_quiz.py`. Its `conftest.py` gives every test its own settings, empty caches and a fake course list.
 
 ## What `conftest.py` sets up
 
@@ -48,6 +48,7 @@ tests/unit/
 | Random chunks and the source of a grade | The SQL conditions run against rows in a SQLite database in memory. `retrieval/conftest.py` gives these tests a `session` with every table |
 | API | `TestClient` with `app.dependency_overrides` in a fixture that clears them after each test. Startup is tested with `with TestClient(app)` |
 | Question page | `AppTest` from Streamlit, with the functions of the API client replaced |
+| Web on the first page | The data in `web.json` is checked for links and groups that do not exist. The way from the button to the question runs in `AppTest`, with the web replaced by the choice it sends |
 
 ## How it runs
 

@@ -30,6 +30,8 @@ def course_picker(course_list: list[str]) -> list[str]:
         "Courses",
         options=course_list,
         placeholder="All courses are selected as default",
+        # Med en key går valet att sätta genom session_state
+        key="courses",
     )
 
 

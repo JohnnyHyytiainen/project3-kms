@@ -50,12 +50,13 @@ Three settings in `.env` name the model by its role: `ANSWER_BASE_URL`, `ANSWER_
 
 `generate_quiz()` sends the numbered sources, the number of questions, the language and the topic to `quiz_agent` and gets a list of `QuizQuestion` back: the question, the correct answer, exactly three wrong answers, an explanation and the number of the source.
 
-The shape is sent with the call as a JSON schema (`NativeOutput`), and the answer is checked in three steps:
+The shape is sent with the call as a JSON schema (`NativeOutput`), and the answer is checked in four steps:
 
 | Check | Result |
 |---|---|
 | A field is missing, or the number of wrong answers is not three | The error goes back to the model, which gets one more attempt |
 | `check_options()`: the correct answer is a single letter, or two options have the same text | The same |
+| `check_options()`: an option starts with a label, such as "A. " | The label is removed |
 | The question points at a source number outside the list | The question is left out |
 
 What the quiz instructions ask for:
@@ -123,6 +124,7 @@ The answer is judged against the source. Own words, spelling mistakes and anothe
 - **The agent is created once, when the module is imported.** Tests replace its model with `answer_agent.override(model=TestModel())`, and `tests/unit/conftest.py` blocks every real model call.
 - **The quiz has its own agent and instructions.** `/ask` and every measurement made on it stay the same when the quiz changes.
 - **The correct answer is written out in full.** The page corrects an answer by comparing the chosen option with `correct_answer`, so both hold the same text.
+- **A label in front of an option is removed.** The model sometimes writes "A. " as part of the text. The API shuffles the options, so the letters would stand in the wrong order and hint at the correct answer.
 - **The quiz is checked by reading questions.** It has no eval set.
 - **The feedback is written before the verdict.** The model writes its answer from left to right, so the order of the fields in `ExamGrade` decides whether the verdict follows from the feedback. Tested on 2026-12-22 on eleven answers with a known verdict, twice each: 22 of 22 as expected with the feedback first, 21 of 22 with the verdict first. A test holds the order.
 - **No question is an empty list.** Three shapes were tested on 2026-12-22 on the same sources. On covered topics and random draws, the list gave a question in 12 of 12 runs and a nullable question in 5 of 12. On topics outside the course, the list refused in 6 of 6 runs, and a source number with 0 for no question in 3 of 6.

@@ -13,10 +13,12 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import kms_frontend.api_client as api_client
+import kms_frontend.topic_web as topic_web
 
 # Ramens script, hittat genom paketet så att Path ska fungera oavsett vart testet än körs från
 APP = str(Path(api_client.__file__).with_name("app.py"))
 
+ASK = "app_pages/ask.py"
 QUIZ = "app_pages/quiz.py"
 EXAM = "app_pages/exam.py"
 
@@ -29,10 +31,21 @@ def run_app():
     return at
 
 
-# ===== 2: Frågevyn är startsidan =====
-def test_app_opens_on_the_question_view():
+# ===== 2: Nätet är startsidan, frågevyn nås från menyn =====
+def test_app_opens_on_the_topic_web(monkeypatch):
+    drawn = []
+    monkeypatch.setattr(topic_web, "show_topic_web", lambda: drawn.append("web"))
     at = run_app()
 
+    assert drawn == ["web"]
+    assert not at.chat_input
+
+
+def test_question_view_opens_from_the_menu():
+    at = run_app()
+    at.switch_page(ASK).run()
+
+    assert not at.exception
     # Chattrutan finns endast i frågevyn
     assert len(at.chat_input) == 1
 

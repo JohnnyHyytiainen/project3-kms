@@ -1,0 +1,33 @@
+# config.toml - sidans tema, samma färger som nätet i topic_web/graph.js
+# Läses från mappen där streamlit startas: frontend/ lokalt, /app i imagen
+
+[server]
+# Typsnitten i src/kms_frontend/static/ skickas ut under app/static/
+enableStaticServing = true
+
+[client]
+# Döljer Deploy-knappen och utvecklarmenyn
+toolbarMode = "viewer"
+
+[theme]
+base = "dark"
+primaryColor = "#7c4ddb"
+backgroundColor = "#0b0912"
+secondaryBackgroundColor = "#171226"
+textColor = "#e9e4f5"
+linkColor = "#4fc3ea"
+borderColor = "#332a4d"
+baseRadius = "0.6rem"
+headingFont = "'Chakra Petch', sans-serif"
+# h1 till h6. Svarsmodellens rubriker ritas i samma storlekar
+headingFontSizes = ["1.9rem", "1.6rem", "1.35rem", "1.15rem", "1rem", "1rem"]
+
+[[theme.fontFaces]]
+family = "Chakra Petch"
+url = "app/static/chakra-petch-latin-500-normal.woff2"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Chakra Petch"
+url = "app/static/chakra-petch-latin-700-normal.woff2"
+weight = 700

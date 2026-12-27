@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/src/kms_frontend/topic_web/logo.webp" alt="The Omni-Schola logo: a wax seal with a cogwheel and a skull, half bone and half machine" width="240">
+</p>
+
 # Omni-Schola
 
 [![CI/CD](https://img.shields.io/github/actions/workflow/status/JohnnyHyytiainen/project3-kms/cd.yml?branch=main&label=CI%2FCD)](https://github.com/JohnnyHyytiainen/project3-kms/actions/workflows/cd.yml)
@@ -10,10 +14,13 @@ It is a RAG system (retrieval-augmented generation) built as a thesis project at
 
 ## What it does
 
+![The first page, a web of the courses and their topics](docs/images/first_page.webp)
+
 | View | What the student gets |
 |---|---|
+| **First page** | A web of the 15 courses and 45 topics. A click shows which courses mention a topic, and a button asks about it |
 | **Ask** | An answer with numbered sources, from every course or from chosen ones. When the material does not cover the question, the answer says so |
-| **Quiz** | Up to ten multiple-choice questions on a course or a topic, one at a time, with an explanation and the source after each answer |
+| **Quiz** | Up to five multiple-choice questions on a course or a topic, one at a time, with an explanation and the source after each answer |
 | **Exam** | One open question at a time, answered in the student's own words. The answer is graded against its source as correct, partly correct or incorrect, and earlier answers steer the next question |
 
 A question from the evaluation set, with a shortened answer:
@@ -216,7 +223,7 @@ Why each one was chosen is in [docs/tech_stack.md](docs/tech_stack.md).
 
 - **A quiz takes time.** Ten questions took 25 to 54 seconds, mostly because the model often needs a second attempt to answer in the right format.
 - **Misheard words follow along.** The transcripts are speech converted to text, with errors such as "accept" for `except`.
-- **No test runs the whole system.** The 346 tests, 243 for the pipeline and the API and 103 for the page, are unit tests. The databases are checked by the reconciliation.
+- **No test runs the whole system.** The 359 tests, 246 for the pipeline and the API and 113 for the page, are unit tests. The databases are checked by the reconciliation.
 - **One key protects the API.** There are no user accounts.
 
 ## Documentation
@@ -225,7 +232,7 @@ Why each one was chosen is in [docs/tech_stack.md](docs/tech_stack.md).
 |---|---|
 | [docs/commands.md](docs/commands.md) | Every command, grouped by what it does |
 | [docs/tech_stack.md](docs/tech_stack.md) | What each technology does and why it is here |
-| [docs/modules/](docs/modules/) | One page per module: [ingestion](docs/modules/ingestion.md), [extraction](docs/modules/extraction.md), [embedding](docs/modules/embedding.md), [retrieval](docs/modules/retrieval.md), [generation](docs/modules/generation.md), [evaluation](docs/modules/evaluation.md), [api](docs/modules/api.md), [db](docs/modules/db.md) and [tests](docs/modules/tests.md) |
+| [docs/modules/](docs/modules/) | One page per module: [ingestion](docs/modules/ingestion.md), [extraction](docs/modules/extraction.md), [embedding](docs/modules/embedding.md), [retrieval](docs/modules/retrieval.md), [generation](docs/modules/generation.md), [evaluation](docs/modules/evaluation.md), [api](docs/modules/api.md), [frontend](docs/modules/frontend.md), [db](docs/modules/db.md) and [tests](docs/modules/tests.md) |
 | [docs/prompts/](docs/prompts/) | Every version of the instructions to the language model |
 | [eval/README.md](eval/README.md) | The result of every measurement, and which can be compared |
 

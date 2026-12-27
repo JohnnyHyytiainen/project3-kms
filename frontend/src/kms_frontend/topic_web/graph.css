@@ -1,0 +1,23 @@
+/* graph.css - nätets ram, bubblan och färgförklaringen */
+.web { position: relative; width: 100%; height: calc(100vh - 3.75rem); min-height: 560px; overflow: hidden; background: #0b0912; color: #e9e4f5;
+  font-family: "Chakra Petch", "Segoe UI", sans-serif; }
+.web canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.web canvas:focus-visible { outline: 1px solid #4a3d70; outline-offset: -1px; }
+.legend { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px;
+  font-size: 13px; color: #b9b1cf; pointer-events: none; }
+.legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 8px var(--c); }
+.bubble { position: absolute; top: 0; left: 0; width: 280px; padding: 16px 18px; border: 1px solid var(--c); border-radius: 10px;
+  background: rgba(15, 11, 26, .94); box-shadow: 0 0 26px -6px var(--c); font-size: 14px; line-height: 1.45; }
+.bubble[hidden] { display: none; }
+.bubble h3 { margin: 0 0 2px; font-size: 18px; line-height: 1.25; color: #fff; }
+.bubble p { margin: 8px 0 0; }
+.bubble .num { margin: 0; color: var(--c); }
+.bubble ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.bubble li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; color: #a9a1c0; }
+.bubble button { padding: 0; border: 0; background: none; color: var(--c); font: inherit; cursor: pointer; text-align: left; }
+.bubble button:hover { text-decoration: underline; }
+.bubble button:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.bubble .ask { width: 100%; margin-top: 14px; padding: 8px 12px; border: 1px solid var(--c); border-radius: 6px; color: #fff;
+  font-weight: 500; text-align: center; }
+.bubble .ask:hover { background: var(--c); color: #0b0912; text-decoration: none; }

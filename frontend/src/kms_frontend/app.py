@@ -19,7 +19,8 @@ get_client()
 
 # ===== 2: En sida per vy, Path utgår från folder som app.py ligger i =====
 pages = [
-    st.Page("app_pages/ask.py", title="Ask questions to your data", default=True),
+    st.Page("app_pages/home.py", title="Omni-Schola", default=True),
+    st.Page("app_pages/ask.py", title="Ask questions to your data"),
     st.Page("app_pages/quiz.py", title="Quiz"),
     st.Page("app_pages/exam.py", title="Exam"),
 ]

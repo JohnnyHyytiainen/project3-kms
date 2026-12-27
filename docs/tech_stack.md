@@ -44,7 +44,7 @@ What each technology does in the KMS and why it is part of the system. The comma
 | **FastAPI** | The API: `/health`, `/courses`, `/search`, `/ask`, `/quiz`, `/exam/question` and `/exam/grade`, with the API key in the `X-API-Key` header for every endpoint except `/health` | Request and response models in Pydantic, generated docs on `/docs`, and dependencies that tests can replace |
 | **uvicorn** | Runs the API, locally and in the container | The standard server for FastAPI |
 | **pydantic-settings** | Reads `.env` into typed settings, in the API and in the question page | A missing or wrong value stops the program at start, with the name of the setting |
-| **Streamlit** | The question page in `frontend/` | A page in Python. It is its own service with its own dependencies and talks to the API over HTTP only |
+| **Streamlit** | The question page in `frontend/` | A page in Python. It is its own service with its own dependencies and talks to the API over HTTP only. The web on the first page is a component in HTML, CSS and JavaScript, drawn by Streamlit's own component support |
 | **httpx** | The question page's client for the API. The page is its own uv project; the API uses `httpx2` for reranking, see the AI layer | Two timeouts: a fixed one for connecting and one for waiting on the answer |
 
 ## Observability
