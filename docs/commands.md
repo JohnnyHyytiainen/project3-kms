@@ -28,7 +28,7 @@ Fill in `.env`:
 | Variable | Value |
 |---|---|
 | `DB_USER`, `DB_NAME` | `kms_user` and `kms_db`. `docker-compose.yml` creates the database with exactly these names |
-| `DB_PASSWORD` | Any value. The Postgres container reads it from the same `.env` |
+| `DB_PASSWORD` | Letters and digits. The password is part of the database address, and `@` and `%` break it. The Postgres container reads it from the same `.env` |
 | `GRUNDEN_API_KEY` | Key for embedding and reranking at Grunden.ai |
 | `ANSWER_BASE_URL`, `ANSWER_API_KEY`, `ANSWER_MODEL` | The answer model. Any provider with an OpenAI-compatible API. OCR uses the same model |
 | `KMS_API_KEY` | The API's own key, at least 32 characters. Generate it with the command below |
