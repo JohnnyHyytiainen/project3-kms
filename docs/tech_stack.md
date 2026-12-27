@@ -23,7 +23,7 @@ What each technology does in the KMS and why it is part of the system. The comma
 
 | Technology | What it does in the KMS | Why it is here |
 |---|---|---|
-| **PyMuPDF** | Reads the text of every pdf page, and renders a page to PNG when it has no text so it can be transcribed | Fast, reads page by page, and gives the page number every chunk carries as its source location |
+| **PyMuPDF** | Reads the text of every pdf page, measures how much of the page its largest image covers, and renders a page to PNG when its content is in an image, so it can be transcribed | Fast, reads page by page, and gives the page number every chunk carries as its source location |
 
 ## AI layer
 
@@ -32,16 +32,16 @@ What each technology does in the KMS and why it is part of the system. The comma
 | **Grunden.ai** | The provider behind every model call: embeddings, reranking, answers and OCR | One OpenAI-compatible API for all models, with multilingual models that handle the Swedish and English course material. Changing provider is a change of address, key and model name |
 | **bge-m3** | Embeds every chunk and every question as a vector of 1024 dimensions | Multilingual, so a Swedish question finds an English slide. The model and dimension belong to the index and are set in code |
 | **bge-reranker-v2-m3** | Scores each pair of question and candidate chunk, and picks the chunks that reach the answer model | `/ask` fetches as many candidates from ChromaDB as Grunden.ai takes in one call (32), and the reranker chooses the best `k`. Measured on the dev set, on retrieval and answers, before it was kept |
-| **deepseek-v4.1-flash-1214** | Writes the answer from the sources, and transcribes pdf pages that are images | Replaced the earlier GLM model when Grunden.ai retired it. Set in `.env` with `ANSWER_MODEL`, so a change of model needs no change of code. The answer baselines in `eval/baselines/` are measured with it |
+| **deepseek-v4.1-flash-1214** | Writes the answers, the quizzes and the exam questions from the sources, grades the exam answers, and transcribes pdf pages with their content in an image | Replaced the earlier GLM model when Grunden.ai retired it. Set in `.env` with `ANSWER_MODEL`, so a change of model needs no change of code. The answer baselines in `eval/baselines/` are measured with it |
 | **openai** | The client for embeddings and OCR against Grunden.ai | Grunden.ai speaks the OpenAI format, and the package has timeouts and retries built in |
 | **httpx2** | The API's client for the reranking calls | The rerank endpoint is outside the OpenAI format, so it is called over plain HTTP. `httpx2` is Pydantic's successor to `httpx` with the same API, and `openai` and PydanticAI already depend on it |
-| **PydanticAI** | The answer agent in `kms.generation.agent` | One agent with a swappable model. Tests replace the model with a test model and block every real call |
+| **PydanticAI** | The four agents in `kms.generation`: the answer, the quiz, the exam question and the grade | Every agent has a swappable model, and the quiz and the exam get their answers in a fixed shape. Tests replace the model with a test model and block every real call |
 
 ## Serving
 
 | Technology | What it does in the KMS | Why it is here |
 |---|---|---|
-| **FastAPI** | The API: `GET /health`, `GET /search` and `POST /ask`, with the API key in the `X-API-Key` header | Request and response models in Pydantic, generated docs on `/docs`, and dependencies that tests can replace |
+| **FastAPI** | The API: `/health`, `/courses`, `/search`, `/ask`, `/quiz`, `/exam/question` and `/exam/grade`, with the API key in the `X-API-Key` header for every endpoint except `/health` | Request and response models in Pydantic, generated docs on `/docs`, and dependencies that tests can replace |
 | **uvicorn** | Runs the API, locally and in the container | The standard server for FastAPI |
 | **pydantic-settings** | Reads `.env` into typed settings, in the API and in the question page | A missing or wrong value stops the program at start, with the name of the setting |
 | **Streamlit** | The question page in `frontend/` | A page in Python. It is its own service with its own dependencies and talks to the API over HTTP only |
@@ -51,7 +51,7 @@ What each technology does in the KMS and why it is part of the system. The comma
 
 | Technology | What it does in the KMS | Why it is here |
 |---|---|---|
-| **Logfire** | Traces every API request: the endpoint, the database queries, the calls to Grunden.ai and the answer agent | Shows where the time goes in one request. Turned on where the app is assembled, so the pipeline scripts and the tests send nothing |
+| **Logfire** | Traces every API request except `/health`: the endpoint, the database queries, the calls to Grunden.ai and the agents | Shows where the time goes in one request. Turned on where the app is assembled, so the pipeline scripts and the tests send nothing |
 
 ## Quality
 
@@ -59,7 +59,7 @@ What each technology does in the KMS and why it is part of the system. The comma
 |---|---|---|
 | **pytest** | Unit tests in `tests/unit/`, mirroring `src/kms/`, and in `frontend/tests/unit/` | Fast tests with no database, ChromaDB or network |
 | **Ruff** | Lint and format check for the whole repository | One tool for both, and the same rules locally and in CI |
-| **GitHub Actions** | CI on every push and pull request to `main`: lint, format check, the root tests and the page's tests | Every change reaches `main` through the same checks |
+| **GitHub Actions** | CI on every push and pull request to `main`: lint, format check, the root tests and the page's tests. After a green push to `main`, CD builds both images and updates the API and the page in Azure when the repository variable `DEPLOY_ENABLED` is `true` | Every change reaches `main` through the same checks, and what runs in Azure is built from `main` |
 
 ## Containers and deployment
 
