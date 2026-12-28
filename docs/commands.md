@@ -11,6 +11,7 @@ Every command that runs the system, grouped by what it does. Commands run from t
 7. [Evaluation](#7-evaluation)
 8. [Tests and code quality](#8-tests-and-code-quality)
 9. [Container images](#9-container-images)
+10. [Deployment](#10-deployment)
 
 ---
 
@@ -221,3 +222,129 @@ MSYS_NO_PATHCONV=1 docker run --rm kms-api:dev ls -a /app
 ```
 
 The last command lists what the API image contains. `MSYS_NO_PATHCONV=1` stops Git Bash from turning `/app` into a Windows path.
+
+## 10. Deployment
+
+What the stack consists of is described in [infra](modules/infra.md). It is built from one computer and needs Terraform, the Azure CLI, Docker running, and `infra/terraform.tfvars` filled in from `infra/terraform.tfvars.example`. Start a day before the stack is needed, because Azure can refuse the size of the Postgres server for hours.
+
+### Build the stack
+
+Writing to Azure needs a fresh login with MFA. A budget has to start in the current month, so `start_date` in `infra/budget.tf` is checked first.
+
+```bash
+az logout
+az login
+cd infra
+terraform init
+```
+
+The budget, the resource group and the Postgres server come first, on their own:
+
+```bash
+terraform apply -target=azurerm_consumption_budget_subscription.main -target=azurerm_postgresql_flexible_server_database.kms
+```
+
+`RegionalAllocationFailed` and `CapacityNotAvailable` mean that the region is full. Run the same command later, or change both `location` and `postgres_location` in `terraform.tfvars`. After a refusal that took many minutes, wait until this list is empty:
+
+```bash
+az resource list --resource-group rg-kms -o table
+```
+
+When the server exists, the rest is built in the same region:
+
+```bash
+terraform apply
+terraform output frontend_url
+cd ..
+```
+
+An error at `az acr login` means that the new registry does not answer yet. Run `terraform apply` again.
+
+### Copy the local index
+
+Both copies are taken without a rebuild in between. `scratch/` is gitignored, and `scratch/chroma_data` must not exist before the copy.
+
+```bash
+mkdir -p scratch
+docker exec kms_postgres pg_dump -U kms_user -d kms_db -Fc > scratch/kms_db.dump
+docker compose stop chroma
+MSYS_NO_PATHCONV=1 docker cp kms_chroma:/data scratch/chroma_data
+docker compose start chroma
+```
+
+### Move ChromaDB
+
+ChromaDB keeps the folders of earlier rebuilds. The table `segments` names the one in use. `SUFFIX` is the same as in `terraform.tfvars`.
+
+```bash
+SUFFIX=jh
+SEGMENT=$(uv run python -c "import sqlite3; print(sqlite3.connect('scratch/chroma_data/chroma.sqlite3').execute(\"SELECT id FROM segments WHERE scope = 'VECTOR'\").fetchone()[0])" | tr -d '\r')
+REV=$(az containerapp revision list --name ca-kms-chroma --resource-group rg-kms --query "[0].name" -o tsv | tr -d '\r')
+echo "$SEGMENT $REV"
+```
+
+Both names have to be printed before the next step. ChromaDB is stopped while its files are replaced:
+
+```bash
+az containerapp revision deactivate --name ca-kms-chroma --resource-group rg-kms --revision "$REV"
+az storage file upload --account-name "stkms$SUFFIX" --share-name chroma-data --source scratch/chroma_data/chroma.sqlite3
+az storage file upload-batch --account-name "stkms$SUFFIX" --destination chroma-data --destination-path "$SEGMENT" --source "scratch/chroma_data/$SEGMENT"
+az storage file list --account-name "stkms$SUFFIX" --share-name chroma-data --path "$SEGMENT" -o table
+az containerapp revision activate --name ca-kms-chroma --resource-group rg-kms --revision "$REV"
+```
+
+The list shows five files with the same sizes as in the copy. The API is up when it finds the collection, which can take a few minutes.
+
+### Move Postgres
+
+A temporary firewall rule lets in this computer:
+
+```bash
+SERVER=psql-kms-jh-swedencentral      # psql-kms-<suffix>-<region>
+IP=$(curl -s https://api.ipify.org)
+az postgres flexible-server firewall-rule create --resource-group rg-kms --server-name "$SERVER" --name allow-index-move --start-ip-address "$IP"
+```
+
+Run the next line alone and paste `DB_PASSWORD` from `infra/terraform.tfvars`:
+
+```bash
+read -rs PGPASSWORD
+```
+
+```bash
+export PGPASSWORD
+docker exec -i -e PGPASSWORD kms_postgres pg_restore -h "$SERVER.postgres.database.azure.com" -U kms_user -d kms_db --no-owner --no-acl --single-transaction < scratch/kms_db.dump
+az postgres flexible-server firewall-rule delete --resource-group rg-kms --server-name "$SERVER" --name allow-index-move --yes
+unset PGPASSWORD
+```
+
+### Prove it
+
+The same reconciliation as after a rebuild, run inside the API container:
+
+```bash
+az containerapp exec --name ca-kms-api --resource-group rg-kms --command "python -m kms.embedding.reconcile"
+```
+
+### Turn on the deployment from `main`
+
+```bash
+az identity show --name id-kms-github --resource-group rg-kms --query clientId -o tsv
+```
+
+The value goes into the repository secret `AZURE_CLIENT_ID`, and the repository variable `DEPLOY_ENABLED` is set to `true`. The next push to `main` builds and deploys both images. The tag of each image is the commit it was built from:
+
+```bash
+az containerapp list --resource-group rg-kms --query "[].{name:name, image:properties.template.containers[0].image}" -o table
+```
+
+### Tear it down
+
+`DEPLOY_ENABLED` is set to `false` first. The environment alone can take more than twenty minutes to remove.
+
+```bash
+cd infra
+terraform destroy
+terraform state list                  # empty
+az group exists --name rg-kms         # false
+```
