@@ -13,7 +13,7 @@ suffix          = "" # users initialer, små bokstäver, t.ex "jh"
 # KMS_API_KEY: samma nyckel som i API'ts .env och i frontend/.env, minst 32 tecken
 # DB_PASSWORD: generera på samma sätt som KMS_API_KEY
 #   Endast bokstäver, siffror, - och _
-#   Ett @ eller / förstör hela lösenordet
+#   @ och % förstör databasadressen
 
 app_env = {
   # Hemligheterna, blir secrets i container appen
@@ -30,8 +30,9 @@ app_env = {
 
 # ===== VALFRITT - avkommentera för att ändra ett default =====
 
-# location  = "polandcentral"
-# image_tag = "v2"   # höj efter en kodändring
+# location  = "swedencentral"
+# image_tag = "v2"   # taggen när apparna skapas, därefter byter CD imagen
+
 
 # postgres_location = "swedencentral"  # byt när Polen saknar kapacitet
 # postgres_sku      = "B_Standard_B2s" # större storlek, kostar krediter

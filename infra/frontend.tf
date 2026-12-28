@@ -1,6 +1,6 @@
 
 # frontend.tf
-# Miljön som container apparna något något etc etc 
+# Miljön som container apparna körs i och frontends frågesida är en av dom
 
 # ===== CONTAINER APPS-MILJÖN =====
 # Skapas med azapi som sätter miljöns läge.
@@ -67,7 +67,8 @@ resource "azurerm_container_app" "frontend" {
 
   template {
     # 0 = sidan stängs av när ingen använder den, första besöket väcker den
-    min_replicas = 0
+    # 1 = en replica kör alltid så att första besöket ska svara direkt
+    min_replicas = 1
     max_replicas = 1
 
     container {
