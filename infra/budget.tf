@@ -8,8 +8,8 @@ resource "azurerm_consumption_budget_subscription" "main" {
   name            = "budget-kms"
   subscription_id = "/subscriptions/${var.subscription_id}"
 
-  # Kontots valuta, dollar för Azure for Students
-  amount     = 25
+  # Kontots valuta, kronor(sverige) för Azure for Students
+  amount     = 250
   time_grain = "Monthly"
 
   # Första dagen i månaden då apply körs
@@ -18,6 +18,7 @@ resource "azurerm_consumption_budget_subscription" "main" {
   }
 
   # Larm 1: 50 % av beloppet är förbrukat
+  # threshold = 50 innebär 50% av budgeten, inte 50kr
   notification {
     operator       = "GreaterThanOrEqualTo"
     threshold      = 50
