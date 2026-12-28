@@ -23,7 +23,8 @@ def random_hits(course: str | None, count: int, *, session: Session) -> list[Sea
     """
     Draws up to count random chunks from the course material, with at least MIN_CHARS characters.
     None as course draws from every course.
-    Exercise files and lecture specific data are left out on purpose, they hold tasks to solve.
+    Exercise files are left out on purpose, they hold tasks to solve.
+    So is the example data of the labs, like texts about animals.
     Transcripts are left to the quizzes with a topic,
     where the search picks the parts that match.
 
