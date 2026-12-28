@@ -33,6 +33,7 @@ question
 - its document belongs to the chosen course, or to any course when none is chosen
 - the source type is `pdf` or `markdown`
 - the file name does not start with `exercise`
+- none of the document's files is in a folder named `data`, where the labs keep their example data
 - the text has at least 200 characters
 
 ## One source for a grade
@@ -81,9 +82,9 @@ Retrieval has no command of its own. It runs inside the API, the retrieval harne
 - **Identical texts are merged before reranking.** The same README chunk can exist in six courses and would otherwise fill the top of the list. The other documents follow as copies, so their courses stay visible. Search engines call this collapsing.
 - **One rerank call per question.** The number of candidates is Grunden.ai's limit per call, so reranking adds one call to `/ask`.
 - **The reranker's score sets the order and nothing else.** Measured on the dev set, the score did not separate questions with an answer in the corpus from questions without one, so no threshold is built on it.
-- **A random draw leaves out transcripts and exercise files.** A question needs a chunk that explains something. In a sample, slides and markdown did that about twice as often as transcripts, and exercise files hold tasks to solve. With a topic the search does the choosing, and every source type is included.
+- **A random draw leaves out transcripts, exercise files and example data.** A question needs a chunk that explains something. In a sample, slides and markdown did that about twice as often as transcripts, and exercise files hold tasks to solve. The example data is text for the labs to work on, eight documents about animals and six articles. Counted on 2026-12-28, it was 98 of 1150 chunks in the draw across every course, and 40 to 52 percent of the draw in four AI courses. With a topic the search does the choosing, and every source type is included.
 
 ## Known limitations
 
 - **A random draw across every course follows the number of chunks.** A course with more material is drawn more often.
-- **The example data of the labs is part of the random draw.** Four AI courses use texts about animals as test data for RAG: eight documents, all in folders named `data`. Counted on 2026-12-27, they are 7 percent of the draw across every course, and 29 to 52 percent of the draw in the four courses. A quiz or an exam with no topic can therefore ask about fish or rabbits. With a topic, the search chooses the sources.
+- **The search covers the example data of the labs.** It is part of the corpus, so `/search`, `/ask`, and a quiz or an exam with a topic can use it as a source. Measured on 2026-12-28 with 111 searches on course topics, one had it among its ten sources: `Observability` in `ai_ops`. With an animal as the topic it varies: 9 of 10 sources for `kanin` and none for `fisk`.
