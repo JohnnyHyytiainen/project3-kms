@@ -9,6 +9,7 @@
 # B1: count är ett tak, träffarna numreras från 1.
 # C1: Ett dokument med två filer i samma kurs ger varje chunk en gång.
 # D1: Ingen kurs ger chunkar ur alla kurser, med samma krav på dem.
+# E1: Exempeldata i en mapp som heter data väljs bort, ordet data i ett annat namn är kvar.
 
 import uuid
 
@@ -18,7 +19,9 @@ from kms.db.models import Chunk, Course, Document, DocumentStatus, SourceFile
 from kms.retrieval.random_chunks import MIN_CHARS, random_hits
 
 
-def add_document(session, filename, source_type, course, *, lengths, files=1):
+def add_document(
+    session, filename, source_type, course, *, lengths, files=1, folder="lesson"
+):
     """
     One document in the course, with one chunk per length and one row per file on disk.
     """
@@ -29,7 +32,7 @@ def add_document(session, filename, source_type, course, *, lengths, files=1):
         file_hash=uuid.uuid4().hex,
     )
     document.source_files = [
-        SourceFile(course=course, source_path=f"{uuid.uuid4()}/{filename}")
+        SourceFile(course=course, source_path=f"{uuid.uuid4()}/{folder}/{filename}")
         for _ in range(files)
     ]
     document.chunks = [
@@ -107,3 +110,17 @@ def test_no_course_draws_from_every_course(session):
         "slides_bella.pdf",
         "slides_rabbits.pdf",
     ]
+
+
+# E1:
+def test_example_data_is_left_out(session):
+    llmops = Course(course_tag="llmops")
+    add_document(session, "kanin.pdf", "pdf", llmops, lengths=[300], folder="rag/data")
+    add_document(
+        session, "data_bella.pdf", "pdf", llmops, lengths=[300], folder="data_model"
+    )
+    session.commit()
+
+    hits = random_hits("llmops", 20, session=session)
+
+    assert [hit.filename for hit in hits] == ["data_bella.pdf"]
