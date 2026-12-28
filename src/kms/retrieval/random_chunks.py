@@ -23,7 +23,7 @@ def random_hits(course: str | None, count: int, *, session: Session) -> list[Sea
     """
     Draws up to count random chunks from the course material, with at least MIN_CHARS characters.
     None as course draws from every course.
-    Exercise files are left out on purpose, they hold tasks to solve.
+    Exercise files and lecture specific data are left out on purpose, they hold tasks to solve.
     Transcripts are left to the quizzes with a topic,
     where the search picks the parts that match.
 
@@ -35,6 +35,8 @@ def random_hits(course: str | None, count: int, *, session: Session) -> list[Sea
         .where(
             Document.source_type != "transcript",
             Document.filename.not_ilike("exercise%"),
+            # kursernas exempeldata, som texter om djur, ligger i mappar som heter data
+            ~Document.source_files.any(SourceFile.source_path.like("%/data/%")),
             Chunk.char_count >= MIN_CHARS,
         )
     )
