@@ -28,11 +28,10 @@ from kms.retrieval.course_sources import find_course_sources
 from kms.retrieval.source_chunk import get_source
 
 # Låset gäller varje endpoint i den här filen
-router = APIRouter(dependencies=[Depends(require_api_key)])
 router = APIRouter(prefix="/exam", dependencies=[Depends(require_api_key)])
 
 
-@router.post("/question", dependencies=[Depends(require_api_key)])
+@router.post("/question")
 def exam_question_endpoint(
     body: ExamQuestionRequest,
     session: SessionDep,
@@ -66,7 +65,7 @@ def exam_question_endpoint(
     )
 
 
-@router.post("/grade", dependencies=[Depends(require_api_key)])
+@router.post("/grade")
 def exam_grade_endpoint(body: ExamGradeRequest, session: SessionDep) -> ExamGrade:
     """
     Grades the students answer against the source of the question.
