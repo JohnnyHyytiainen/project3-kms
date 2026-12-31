@@ -19,8 +19,8 @@ tests/unit/
 ├─ extraction/               chunker, cleaning, extract, ocr, transcript, pdf_extractor
 ├─ generation/               test_agent.py, test_agent_instructions.py, test_exam.py, test_quiz.py
 ├─ ingestion/                test_ingestion.py
-└─ retrieval/                conftest.py, test_random_chunks.py, test_rerank.py, test_retrieval_search.py,
-                             test_source_chunk.py
+└─ retrieval/                conftest.py, test_course_sources.py, test_random_chunks.py, test_rerank.py,
+                             test_retrieval_search.py, test_source_chunk.py
 ```
 
 `frontend/tests/unit/` mirrors `kms_frontend` the same way: `test_api_client.py`, `test_app.py`, `test_components.py`, `test_config.py` and `test_topic_web.py`, and one file per view in `app_pages/`, `test_home.py`, `test_ask.py`, `test_exam.py` and `test_quiz.py`. Its `conftest.py` gives every test its own settings, empty caches and a fake course list.
@@ -45,7 +45,7 @@ tests/unit/
 | Answer agent | `answer_agent.override(model=TestModel())` or a `FunctionModel` |
 | Quiz agent | `quiz_agent.override(model=...)` with `quiz_model()`, a `FunctionModel` that hands out one list of questions per call |
 | Exam agents | `question_agent.override(model=...)` and `grade_agent.override(model=...)` with `exam_model()`, which hands out one answer per call |
-| Random chunks and the source of a grade | The SQL conditions run against rows in a SQLite database in memory. `retrieval/conftest.py` gives these tests a `session` with every table |
+| Random chunks, the random sources of a course and the source of a grade | The SQL conditions run against rows in a SQLite database in memory. `retrieval/conftest.py` gives these tests a `session` with every table |
 | API | `TestClient` with `app.dependency_overrides` in a fixture that clears them after each test. Startup is tested with `with TestClient(app)` |
 | Question page | `AppTest` from Streamlit, with the functions of the API client replaced |
 | Web on the first page | The data in `web.json` is checked for links and groups that do not exist. The way from the button to the question runs in `AppTest`, with the web replaced by the choice it sends |
