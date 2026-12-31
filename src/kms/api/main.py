@@ -15,10 +15,9 @@ POST /exam/grade: endpoint for the grading - The question, its source and the wr
 
 from contextlib import asynccontextmanager
 import random
-from typing import Annotated
 
 import logfire
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import create_engine
 
 from kms.api.dependencies import (
@@ -30,7 +29,7 @@ from kms.api.dependencies import (
     require_api_key,
     require_known_courses,
 )
-from kms.api.routers import ask, courses
+from kms.api.routers import ask, courses, search
 from kms.api.schemas import (
     ExamGradeRequest,
     ExamQuestionRequest,
@@ -38,7 +37,6 @@ from kms.api.schemas import (
     QuizItem,
     QuizRequest,
     QuizResponse,
-    SearchResponse,
 )
 from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME
@@ -55,7 +53,6 @@ from kms.generation.exam import (
 from kms.generation.quiz import generate_quiz
 from kms.retrieval.course_sources import find_course_sources
 from kms.retrieval.rerank import get_rerank_client
-from kms.retrieval.search import search
 from kms.retrieval.source_chunk import get_source
 
 
@@ -122,40 +119,7 @@ def health_endpoint() -> dict[str, str]:
 # En router per område, alla filer i /routers har sin egna endpoint
 app.include_router(courses.router)
 app.include_router(ask.router)
-
-
-# ===== SEARCH ENDPOINT =====
-@app.get("/search", dependencies=[Depends(require_api_key)])
-def search_endpoint(
-    q: Annotated[str, Query(min_length=1, description="The question")],
-    session: SessionDep,
-    openai_client: EmbeddingClientDep,
-    collection: CollectionDep,
-    known_courses: CourseTagsDep,
-    # k och courses är sist: en parameter med standardvärde måste stå efter dem utan
-    k: Annotated[int, Query(ge=1, le=20, description="Number of sources")] = 5,
-    # En lista i adressen kräver Query: ?courses=python&courses=sql_analytics
-    courses: Annotated[
-        list[str] | None,
-        Query(
-            description="Limit the search to these courses. None searches every course"
-        ),
-    ] = None,
-) -> SearchResponse:
-    """
-    Embeds the question using bge-m3, fetches the K nearest chunks from ChromaDB and their text,
-    document, course and source_location from Postgres.
-    """
-    require_known_courses(courses, known_courses)
-    hits = search(
-        q,
-        k,
-        session=session,
-        openai_client=openai_client,
-        collection=collection,
-        courses=courses,
-    )
-    return SearchResponse(question=q, hits=hits)
+app.include_router(search.router)
 
 
 # ===== QUIZ ENDPOINT =====
