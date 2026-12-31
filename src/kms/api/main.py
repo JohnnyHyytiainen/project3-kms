@@ -15,14 +15,13 @@ POST /exam/grade: endpoint for the grading - The question, its source and the wr
 
 from contextlib import asynccontextmanager
 import random
-from typing import Annotated, Literal
+from typing import Annotated
 
 from chromadb.api.models.Collection import Collection
 import logfire
 from fastapi import Depends, FastAPI, HTTPException, Query
 from openai import OpenAI
 import httpx2
-from pydantic import BaseModel, Field
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -34,6 +33,18 @@ from kms.api.dependencies import (
     SessionDep,
     require_api_key,
     require_known_courses,
+)
+from kms.api.schemas import (
+    AskRequest,
+    AskResponse,
+    CoursesResponse,
+    ExamGradeRequest,
+    ExamQuestionRequest,
+    ExamQuestionResponse,
+    QuizItem,
+    QuizRequest,
+    QuizResponse,
+    SearchResponse,
 )
 from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME
@@ -48,12 +59,10 @@ from kms.generation.exam import (
     generate_exam_grade,
     generate_exam_question,
 )
-from kms.generation.exam_instructions import ExamTurn
 from kms.generation.quiz import generate_quiz
 from kms.retrieval.random_chunks import random_hits
 from kms.retrieval.rerank import (
     RERANK_CANDIDATES,
-    RerankedHit,
     get_rerank_client,
     rerank,
 )
@@ -64,10 +73,8 @@ from kms.retrieval.source_chunk import get_source
 # ===== CONSTANTS =====
 # Källor till quizagent, fler än ställda frågor om source utan innehåll väljs
 # Random chunks är inte valda efter content därför 2x TOPIC_SOURCES
-# Språk är begränsat till Svenska + Engelska först
 TOPIC_SOURCES = 10
 RANDOM_SOURCES = 20
-Language = Literal["Swedish", "English"]
 
 
 # ===== 1: Klienterna skapas EN GÅNG när servern startar =====
@@ -117,100 +124,6 @@ logfire.instrument_pydantic_ai()
 # Varje request ut över HTTP: Embedding hos grunden, Chroma OCH modellanrop.
 # Gäller också klienter skapade före den här raden
 logfire.instrument_httpx()
-
-
-# ===== 4: Formen på det som kommer IN och kommer ut =====
-class SearchResponse(BaseModel):
-    question: str
-    hits: list[SearchHit]
-
-
-class CoursesResponse(BaseModel):
-    courses: list[str]
-
-
-# Body till /ask-endpointen. Samma gränser som q och k i /search
-class AskRequest(BaseModel):
-    question: str = Field(min_length=1, description="The question")
-    k: int = Field(default=5, ge=1, le=20, description="The number of sources")
-    courses: list[str] | None = Field(
-        default=None,
-        description="Limit the search to these courses. None searches EVERY course",
-    )
-
-
-class AskResponse(BaseModel):
-    question: str
-    answer: str
-    sources: list[RerankedHit]
-
-
-# Body till /quiz-endpointen. Ett quiz gäller EN kurs eller alla
-class QuizRequest(BaseModel):
-    course: str | None = Field(
-        default=None,
-        description="The course the questions come from. None draws from EVERY course",
-    )
-    topic: str | None = Field(
-        default=None,
-        min_length=1,
-        description="What the questions are about. None draws random parts of the course",
-    )
-    count: int = Field(default=5, ge=1, le=10, description="The number of questions")
-    language: Language = "Swedish"
-
-
-# EN fråga på väg ut - alternativen är random och källan ligger i frågan
-class QuizItem(BaseModel):
-    question: str
-    options: list[str]
-    correct_answer: str
-    explanation: str
-    # Med ämne kommer källan från reranker, utan ämne är det en random chunk
-    source: RerankedHit | SearchHit
-
-
-class QuizResponse(BaseModel):
-    course: str | None
-    topic: str | None
-    questions: list[QuizItem]
-
-
-# Body till /exam/question-endpointen. Ett förhör gäller EN kurs eller alla
-class ExamQuestionRequest(BaseModel):
-    course: str | None = Field(
-        default=None,
-        description="The course the question comes from. None draws from EVERY course",
-    )
-    topic: str | None = Field(
-        default=None,
-        min_length=1,
-        description="What the question is about. None draws random parts of the course",
-    )
-    language: Language = "Swedish"
-    # Taket håller nere prompten i ett långt förhör
-    history: list[ExamTurn] = Field(
-        default=[],
-        max_length=30,
-        description="The earlier turns of the exam, the oldest first",
-    )
-
-
-class ExamQuestionResponse(BaseModel):
-    # Båda är None när kursen inte täcker ämnet
-    question: str | None
-    source: RerankedHit | SearchHit | None
-
-
-# Body till /exam/grade-endpointen. Källan pekas ut med de två numren ur /exam/question
-class ExamGradeRequest(BaseModel):
-    question: str = Field(min_length=1, description="The question from /exam/question")
-    answer: str = Field(
-        min_length=1, max_length=2000, description="The answer the student wrote"
-    )
-    document_id: int = Field(description="document_id of the question's source")
-    chunk_index: int = Field(description="chunk_index of the question's source")
-    language: Language = "Swedish"
 
 
 # ===== HEALTH ENDPOINT =====
