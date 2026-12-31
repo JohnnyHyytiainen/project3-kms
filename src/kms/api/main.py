@@ -17,13 +17,9 @@ from contextlib import asynccontextmanager
 import random
 from typing import Annotated
 
-from chromadb.api.models.Collection import Collection
 import logfire
 from fastapi import Depends, FastAPI, HTTPException, Query
-from openai import OpenAI
-import httpx2
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
 from kms.api.dependencies import (
     CollectionDep,
@@ -60,21 +56,14 @@ from kms.generation.exam import (
     generate_exam_question,
 )
 from kms.generation.quiz import generate_quiz
-from kms.retrieval.random_chunks import random_hits
+from kms.retrieval.course_sources import find_course_sources
 from kms.retrieval.rerank import (
     RERANK_CANDIDATES,
     get_rerank_client,
     rerank,
 )
-from kms.retrieval.search import SearchHit, search
+from kms.retrieval.search import search
 from kms.retrieval.source_chunk import get_source
-
-
-# ===== CONSTANTS =====
-# Källor till quizagent, fler än ställda frågor om source utan innehåll väljs
-# Random chunks är inte valda efter content därför 2x TOPIC_SOURCES
-TOPIC_SOURCES = 10
-RANDOM_SOURCES = 20
 
 
 # ===== 1: Klienterna skapas EN GÅNG när servern startar =====
@@ -211,36 +200,6 @@ def ask_endpoint(
     # Frågan och träffarna(hits) till svarsmodellen
     answer = generate_answer(body.question, hits)
     return AskResponse(question=body.question, answer=answer, sources=hits)
-
-
-# ===== KÄLLORNA TILL QUIZ OCH FÖRHÖR =====
-def find_course_sources(
-    course: str | None,
-    topic: str | None,
-    *,
-    session: Session,
-    openai_client: OpenAI,
-    collection: Collection,
-    rerank_client: httpx2.Client,
-) -> list[SearchHit]:
-    """
-    The sources for questions from ONE course, or from EVERY course when it is None.
-
-    WITH a topic, the sources are found the same way as in /ask,
-    WITHOUT a topic they are randomized chunks.
-    """
-    if not topic:
-        return random_hits(course, RANDOM_SOURCES, session=session)
-    # Samma väg in som /ask, ämnet tar frågans plats
-    candidates = search(
-        topic,
-        RERANK_CANDIDATES,
-        session=session,
-        openai_client=openai_client,
-        collection=collection,
-        courses=None if course is None else [course],
-    )
-    return rerank(topic, candidates, client=rerank_client)[:TOPIC_SOURCES]
 
 
 # ===== QUIZ ENDPOINT =====
