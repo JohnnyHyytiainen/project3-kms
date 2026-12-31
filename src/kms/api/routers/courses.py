@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from kms.api.dependencies import CourseTagsDep, require_api_key
 from kms.api.schemas import CoursesResponse
 
-# API låset som gäller hela API't
+# API låset som används för varje endpoint i filen
 router = APIRouter(dependencies=[Depends(require_api_key)])
 
 

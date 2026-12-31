@@ -30,10 +30,8 @@ from kms.api.dependencies import (
     require_api_key,
     require_known_courses,
 )
-from kms.api.routers import courses
+from kms.api.routers import ask, courses
 from kms.api.schemas import (
-    AskRequest,
-    AskResponse,
     ExamGradeRequest,
     ExamQuestionRequest,
     ExamQuestionResponse,
@@ -49,7 +47,6 @@ from kms.embedding.embed import (
     get_openai_client,
     require_embedding_ready,
 )
-from kms.generation.agent import generate_answer
 from kms.generation.exam import (
     ExamGrade,
     generate_exam_grade,
@@ -57,11 +54,7 @@ from kms.generation.exam import (
 )
 from kms.generation.quiz import generate_quiz
 from kms.retrieval.course_sources import find_course_sources
-from kms.retrieval.rerank import (
-    RERANK_CANDIDATES,
-    get_rerank_client,
-    rerank,
-)
+from kms.retrieval.rerank import get_rerank_client
 from kms.retrieval.search import search
 from kms.retrieval.source_chunk import get_source
 
@@ -128,6 +121,7 @@ def health_endpoint() -> dict[str, str]:
 # ===== ROUTERS =====
 # En router per område, alla filer i /routers har sin egna endpoint
 app.include_router(courses.router)
+app.include_router(ask.router)
 
 
 # ===== SEARCH ENDPOINT =====
@@ -162,40 +156,6 @@ def search_endpoint(
         courses=courses,
     )
     return SearchResponse(question=q, hits=hits)
-
-
-# ===== ASK ENDPOINT =====
-# Param heter body och inte request då request redan betyder något annat.
-@app.post("/ask", dependencies=[Depends(require_api_key)])
-def ask_endpoint(
-    body: AskRequest,
-    session: SessionDep,
-    openai_client: EmbeddingClientDep,
-    collection: CollectionDep,
-    rerank_client: RerankerClientDep,
-    known_courses: CourseTagsDep,
-) -> AskResponse:
-    """
-    Fetches the RERANK_CANDIDATES chunks the same way as /search does,
-    collapses duplicate texts and lets the reranker choose the @K hits that reach the answer model.
-    The sources are those @K hits.
-    """
-    require_known_courses(body.courses, known_courses)
-    # Max taket ur Chroma, hur många requests(kandidater) Grunden tillåter per anrop(32)
-    candidates = search(
-        body.question,
-        RERANK_CANDIDATES,
-        session=session,
-        openai_client=openai_client,
-        collection=collection,
-        courses=body.courses,
-    )
-    # Reranker(omrankaren) ska bestämma ordningen, de top K första ska nå modellen
-    hits = rerank(body.question, candidates, client=rerank_client)[: body.k]
-
-    # Frågan och träffarna(hits) till svarsmodellen
-    answer = generate_answer(body.question, hits)
-    return AskResponse(question=body.question, answer=answer, sources=hits)
 
 
 # ===== QUIZ ENDPOINT =====
