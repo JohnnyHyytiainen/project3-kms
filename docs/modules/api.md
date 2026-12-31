@@ -1,13 +1,28 @@
 # API
 
-The FastAPI app in `src/kms/api/main.py`, and the settings in `src/kms/config.py` that every module reads. The API has seven endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
+The FastAPI app in `src/kms/api/`, and the settings in `src/kms/config.py` that every module reads. The API has seven endpoints, creates its clients once when the server starts, and protects every endpoint except `/health` with an API key.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, the dependencies handed out with `Depends`, `require_api_key()`, `get_course_tags()`, `require_known_courses()`, the request and response models, `find_course_sources()`, and the seven endpoints |
+| `src/kms/api/main.py` | `lifespan()`, the Logfire setup, `app`, `GET /health`, and one `include_router()` per router |
+| `src/kms/api/dependencies.py` | What the endpoints receive through `Depends`: the session, the clients and `get_course_tags()`. The checks `require_api_key()` and `require_known_courses()` |
+| `src/kms/api/schemas.py` | The request and response models, and `Language` |
+| `src/kms/api/routers/courses.py` | `GET /courses` |
+| `src/kms/api/routers/search.py` | `GET /search` |
+| `src/kms/api/routers/ask.py` | `POST /ask` |
+| `src/kms/api/routers/quiz.py` | `POST /quiz` |
+| `src/kms/api/routers/exam.py` | `POST /exam/question` and `POST /exam/grade` |
 | `src/kms/config.py` | `Settings`, read from `.env` with pydantic-settings, and the one instance `settings` that every module imports. `database_url` builds the Postgres address in one place |
+
+The imports go in one direction:
+
+```
+main.py  ->  routers/  ->  dependencies.py and schemas.py
+```
+
+A new endpoint goes in the router for its area. A new area gets its own file in `routers/`, with a `router` that carries `require_api_key`, and one `include_router()` in `main.py`.
 
 ## Endpoints
 
@@ -87,6 +102,8 @@ When the server stops, the engine and the rerank client are closed.
 
 The key is read from the `X-API-Key` header and compared with `KMS_API_KEY` in constant time with `secrets.compare_digest`. A missing or wrong key gives 401. `KMS_API_KEY` must be at least 32 characters, or the server does not start. `/health` and `/docs` need no key.
 
+Each router carries the check, so it covers every endpoint in its file and runs before the endpoint.
+
 ## Observability
 
 Logfire is configured at the top of `main.py` with the service name `kms-api`, and sends only when `LOGFIRE_TOKEN` is set. It traces every request except `/health`, the answer agent, every outgoing HTTP call and every database query. The pipeline scripts never import `main.py`, and `tests/unit/conftest.py` keeps the tests from sending.
@@ -101,6 +118,9 @@ In the container, `uvicorn` serves the app on port 8000. See [commands.md](../co
 
 ## Decisions worth knowing
 
+- **One router per area.** Each file in `routers/` holds the endpoints for one area and the imports they need. An endpoint takes the request, calls the functions that do the work and shapes the response.
+- **The shared dependencies have their own module.** `main.py` imports the routers, and the routers import `dependencies.py`, so no module waits for another that is half loaded.
+- **`find_course_sources()` sits in `kms.retrieval`.** It chooses the sources for a quiz or an exam and knows nothing about HTTP. See [retrieval](retrieval.md).
 - **The clients are created once, at startup.** Each client keeps a pool of connections, and creating one per request would throw the pool away every time.
 - **The collection is opened with `get_collection`.** A search must never create an empty index, so a missing collection stops the server at startup.
 - **Endpoints receive their session and clients through `Depends`.** Tests swap them with `app.dependency_overrides` and run every endpoint with no Postgres, ChromaDB or network.

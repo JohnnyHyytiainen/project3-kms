@@ -9,6 +9,7 @@ Finds the chunks that answer a question. `search()` embeds the question with the
 | `src/kms/retrieval/search.py` | `SearchHit`, the shape of one hit, `build_course_filter()` and `search()` |
 | `src/kms/retrieval/rerank.py` | `RERANK_CANDIDATES` (32), `get_rerank_client()`, `SourceCopy`, `RerankedHit`, `collapse_duplicate_texts()` and `rerank()` |
 | `src/kms/retrieval/random_chunks.py` | `MIN_CHARS` (200) and `random_hits()` |
+| `src/kms/retrieval/course_sources.py` | `TOPIC_SOURCES` (10), `RANDOM_SOURCES` (20) and `find_course_sources()`, the sources for a quiz or an exam |
 | `src/kms/retrieval/source_chunk.py` | `get_source()` |
 
 ## One question, in order
@@ -25,6 +26,13 @@ question
 ```
 
 `/ask` asks ChromaDB for 32 candidates, as many as Grunden.ai takes in one rerank call, and keeps the first `k` after reranking.
+
+## The sources for a quiz or an exam
+
+`find_course_sources()` takes a course and a topic, both optional:
+
+- with a topic: `search()` for 32 candidates within the course, then `rerank()`, and the 10 best are kept
+- without a topic: `random_hits()` draws 20 chunks
 
 ## Random chunks for a quiz or an exam
 

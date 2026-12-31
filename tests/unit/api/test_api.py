@@ -61,14 +61,14 @@ from chromadb.errors import NotFoundError
 from fastapi.testclient import TestClient
 import httpx2
 
-from kms.api.main import (
-    app,
+from kms.api.dependencies import (
     get_chroma_collection,
     get_course_tags,
     get_embedding_client,
     get_reranker_client,
     get_session,
 )
+from kms.api.main import app
 from kms.config import settings
 from kms.embedding.constants import COLLECTION_NAME, EMBEDDING_DIM, EMBEDDING_MODEL
 from kms.retrieval.rerank import RERANK_CANDIDATES

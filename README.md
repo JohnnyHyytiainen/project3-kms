@@ -223,7 +223,7 @@ Why each one was chosen is in [docs/tech_stack.md](docs/tech_stack.md).
 
 - **A quiz takes time.** Ten questions took 25 to 54 seconds, mostly because the model often needs a second attempt to answer in the right format.
 - **Misheard words follow along.** The transcripts are speech converted to text, with errors such as "accept" for `except`.
-- **No test runs the whole system.** The 360 tests, 247 for the pipeline and the API and 113 for the page, are unit tests. The databases are checked by the reconciliation.
+- **No test runs the whole system.** The 362 tests, 249 for the pipeline and the API and 113 for the page, are unit tests. The databases are checked by the reconciliation.
 - **One key protects the API.** There are no user accounts.
 
 ## Documentation
