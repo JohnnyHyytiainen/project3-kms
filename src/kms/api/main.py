@@ -30,10 +30,10 @@ from kms.api.dependencies import (
     require_api_key,
     require_known_courses,
 )
+from kms.api.routers import courses
 from kms.api.schemas import (
     AskRequest,
     AskResponse,
-    CoursesResponse,
     ExamGradeRequest,
     ExamQuestionRequest,
     ExamQuestionResponse,
@@ -125,13 +125,9 @@ def health_endpoint() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# ===== COURSES ENDPOINT =====
-@app.get("/courses", dependencies=[Depends(require_api_key)])
-def courses_endpoint(course_tags: CourseTagsDep) -> CoursesResponse:
-    """
-    Lists every course tag existing in Postgres and sorts them. The page fills its course picker from here.
-    """
-    return CoursesResponse(courses=course_tags)
+# ===== ROUTERS =====
+# En router per område, alla filer i /routers har sin egna endpoint
+app.include_router(courses.router)
 
 
 # ===== SEARCH ENDPOINT =====
